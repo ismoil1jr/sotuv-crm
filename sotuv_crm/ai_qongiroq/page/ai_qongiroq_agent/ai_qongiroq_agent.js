@@ -166,9 +166,9 @@ class AIQongiroqAgent {
 	on_gap(d) {
 		if (!this.is_cur(d)) return;
 		const lines = this.cur.gaplar || (this.cur.gaplar = []);
-		if (d.i > lines.length || (!d.yangi && !lines[d.i])) return this.refresh_soon(); // bo'lak tushib qolgan
-		if (d.yangi) lines[d.i] = { kim: d.kim, matn: (d.delta || "").trimStart() };
-		else lines[d.i].matn += d.delta || "";
+		if (d.i > lines.length) return this.refresh_soon(); // oldingi gap(lar) tushib qolgan — to'liq qayta yuklanadi
+		// Hodisa gapning to'liq matnini olib keladi — o'rtada ochilgan sahifada ham matn to'g'ri tiklanadi
+		lines[d.i] = { kim: d.kim, matn: d.matn != null ? d.matn : ((lines[d.i] && lines[d.i].matn) || "") + (d.delta || "") };
 		const $msgs = this.$detail.find(".aiq-msgs");
 		$msgs.find(".aiq-empty").remove();
 		let $line = $msgs.find(`[data-i="${d.i}"]`);

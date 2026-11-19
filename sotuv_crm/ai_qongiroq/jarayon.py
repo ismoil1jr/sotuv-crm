@@ -109,8 +109,9 @@ class Jarayon:
 		res = self.transkript.add(kim, ev.get("delta"), ev.get("start_ms"), ev.get("end_ms"))
 		if res:
 			i, yangi = res
+			# To'liq gap matni ham yuboriladi: sahifa qo'ng'iroq o'rtasida ochilsa ham tushib qolgan bo'lak tiklanadi
 			self.store.publish("ai_qongiroq_gap", {"i": i, "kim": kim, "yangi": yangi, "delta": ev.get("delta"),
-			                                       "start_ms": ev.get("start_ms")})
+			                                       "matn": self.transkript.lines[i]["matn"], "start_ms": ev.get("start_ms")})
 			self.dirty.add("gaplar")
 
 	def _on_session_input_audio_append(self, ev):

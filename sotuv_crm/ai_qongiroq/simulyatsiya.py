@@ -129,7 +129,7 @@ class Ssenariy:
 				yield CHUNK_MS / 1000, {"type": "session.input_audio.append", "audio": _tone("mijoz", CHUNK_MS, c * 2400)}
 			upto = len(words) if c == chunks - 1 else int((c + 1) * per)
 			if upto > said:
-				delta = (" " if said else "") + " ".join(words[said:upto])
+				delta = " " + " ".join(words[said:upto])  # yangi gap boshidagi bo'shliqni Transkript o'zi olib tashlaydi
 				said = upto
 				kind = "session.output_transcript.delta" if kim == "ai" else "session.input_transcript.delta"
 				yield 0, {"type": kind, "event_id": self._id("tr"), "delta": delta, "start_ms": start, "end_ms": start + CHUNK_MS}

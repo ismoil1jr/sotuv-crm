@@ -67,6 +67,7 @@ class TestSimulyatsiya(unittest.TestCase):
 		                                    "12-uy, 45-xonadon (mo‘ljal: Korzinka supermarketi yonida)")
 		self.assertIn("AI: Assalomu alaykum, Dilnoza!", f["transkript"])
 		self.assertIn("Mijoz: Ikkita olaman.", f["transkript"])
+		self.assertIn("gapiravering. Narxi qancha edi?", f["transkript"])  # ketma-ket gaplar bo'shliq bilan
 		self.assertTrue(path)
 		self.assertIn("ai_qongiroq_ovoz", store.events)
 

@@ -116,6 +116,8 @@ class TestTranskript(Base):
 		self.ev("session.input_transcript.delta", event_id="t3", delta="Va alaykum", start_ms=1200, end_ms=1800)
 		gaps = [d for e, d in self.store.events if e == "ai_qongiroq_gap"]
 		self.assertEqual([(g["i"], g["kim"], g["yangi"]) for g in gaps], [(0, "ai", True), (0, "ai", False), (1, "mijoz", True)])
+		# Har hodisa gapning to'liq matnini olib keladi — sahifa o'rtada ochilsa ham tushib qolgan bo'lak tiklanadi
+		self.assertEqual([g["matn"] for g in gaps], ["Assalomu", "Assalomu alaykum", "Va alaykum"])
 		self.assertNotIn("transkript", self.store.fields)
 		self.tick(2)
 		self.assertEqual(self.store.fields["transkript"], "AI: Assalomu alaykum\nMijoz: Va alaykum")
