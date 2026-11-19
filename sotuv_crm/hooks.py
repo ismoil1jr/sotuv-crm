@@ -8,18 +8,18 @@ app_license = "mit"
 # Apps
 # ------------------
 
-# required_apps = []
+required_apps = ["frappe/erpnext"]
 
-# Each item in the list will be shown as an app in the apps page
-# add_to_apps_screen = [
-# 	{
-# 		"name": "sotuv_crm",
-# 		"logo": "/assets/sotuv_crm/logo.png",
-# 		"title": "Sotuv CRM",
-# 		"route": "/sotuv_crm",
-# 		"has_permission": "sotuv_crm.api.permission.has_app_permission",
-# 	}
-# ]
+# Desk bosh ekranidagi ikonka: adminga "Sotuv CRM", do'kon a'zosiga o'z do'koni nomi bilan (boot.boot_session)
+add_to_apps_screen = [
+	{
+		"name": "sotuv_crm",
+		"logo": "/assets/sotuv_crm/images/sotuv-crm.svg",
+		"title": "Sotuv CRM",
+		"route": "/desk/sotuv-paneli",
+		"has_permission": "sotuv_crm.boot.has_app_permission",
+	}
+]
 
 # The dock, the rail down the left of the desk, is a document rather than a hook. Author it in
 # Manage Dock on a developer-mode site and press Export to App, and it is written to
@@ -35,7 +35,8 @@ app_license = "mit"
 
 # include js, css files in header of desk.html
 # app_include_css = "/assets/sotuv_crm/css/sotuv_crm.css"
-# app_include_js = "/assets/sotuv_crm/js/sotuv_crm.js"
+# Qo'ng'iroq yozuvi pleyeri (mp.voice_note) va yangi murojaat signali (ovoz + ekrandagi xabar)
+app_include_js = ["/assets/sotuv_crm/js/voice_note.js", "/assets/sotuv_crm/js/sotuv_notify.js"]
 
 # include js, css files in header of web template
 # web_include_css = "/assets/sotuv_crm/css/sotuv_crm.css"
@@ -52,7 +53,8 @@ app_license = "mit"
 # page_js = {"page" : "public/js/file.js"}
 
 # include js in doctype views
-# doctype_js = {"doctype" : "public/js/doctype.js"}
+# Tovar formasida «SMM havolasi» (Instagram reklama formasi → murojaat shu tovar bo'yicha)
+doctype_js = {"Item": "public/js/item_crm.js"}
 # doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
 # doctype_kanban_js = {"doctype" : "public/js/doctype_kanban.js"}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
@@ -96,7 +98,12 @@ app_license = "mit"
 # ------------
 
 # before_install = "sotuv_crm.install.before_install"
-# after_install = "sotuv_crm.install.after_install"
+after_install = "sotuv_crm.setup.after_install"
+after_migrate = "sotuv_crm.setup.after_migrate"
+
+# Desk boot: frappe.boot.sotuv_shop (do'kon a'zosi — foydalanuvchi bo'yicha, admin — sessiya bo'yicha)
+boot_session = "sotuv_crm.boot.boot_session"
+extend_bootinfo = "sotuv_crm.boot.extend_bootinfo"
 
 # Uninstallation
 # ------------
@@ -147,28 +154,71 @@ app_license = "mit"
 # -----------
 # Permissions evaluated in scripted ways
 
-# permission_query_conditions = {
-# 	"Event": "frappe.desk.doctype.event.event.get_permission_query_conditions",
-# }
-#
-# has_permission = {
-# 	"Event": "frappe.desk.doctype.event.event.has_permission",
-# }
+# Do'kon a'zosi faqat o'z do'koni yozuvlarini ko'radi (sotuv_crm/permissions.py)
+permission_query_conditions = {
+	"Shop": "sotuv_crm.permissions.shop_list_query",
+	"Item": "sotuv_crm.permissions.item_query",
+	"Item Price": "sotuv_crm.permissions.item_price_query",
+	"Warehouse": "sotuv_crm.permissions.warehouse_query",
+	"Murojaat": "sotuv_crm.permissions.murojaat_query",
+	"Telefon Qongiroq": "sotuv_crm.permissions.telefon_qongiroq_query",
+	"Menejer Xulosasi": "sotuv_crm.permissions.menejer_xulosasi_query",
+	"Instagram Xabar": "sotuv_crm.permissions.instagram_xabar_query",
+	# Sotuvchi boshqa do'konlar a'zolarini va adminlarni ko'rmasin (Desk User'da standart "Select" bor)
+	"User": "sotuv_crm.permissions.user_query",
+}
+has_permission = {
+	# Do'konga tegishli yozuvlar: a'zo — faqat o'z do'koniniki, a'zo bo'lmagan (admin emas) — hech biri
+	"Shop": "sotuv_crm.permissions.shop_record_has_permission",
+	"Item": "sotuv_crm.permissions.shop_has_permission",
+	"Item Price": "sotuv_crm.permissions.shop_has_permission",
+	"Murojaat": "sotuv_crm.permissions.shop_has_permission",
+	"Telefon Qongiroq": "sotuv_crm.permissions.telefon_qongiroq_has_permission",
+	"Menejer Xulosasi": "sotuv_crm.permissions.shop_has_permission",
+	"Instagram Xabar": "sotuv_crm.permissions.shop_has_permission",
+	"User": "sotuv_crm.permissions.user_has_permission",
+}
 
 # Document Events
 # ---------------
 # Hook on document methods and events
 
-# doc_events = {
-# 	"*": {
-# 		"on_update": "method",
-# 		"on_cancel": "method",
-# 		"on_trash": "method"
-# 	}
-# }
+doc_events = {
+	# Do'kon a'zosi User formasida o'z rolini yo'qotmasin va admin bo'lib qolmasin (shop.user_validate)
+	"User": {"validate": "sotuv_crm.sotuv.doctype.shop.shop.user_validate"},
+	"Item": {
+		# Tovar do'konga o'zi biriktiriladi; Tovar ID (reklama) — do'kon ichida takrorlanmaydi
+		"before_insert": "sotuv_crm.permissions.item_before_insert",
+		"before_validate": "sotuv_crm.permissions.set_shop",
+		"validate": "sotuv_crm.sotuv.murojaat.item_tovar_id",
+	},
+	"Item Price": {"before_validate": "sotuv_crm.permissions.set_shop"},
+}
 
 # Scheduled Tasks
 # ---------------
+
+scheduler_events = {
+	"hourly": [
+		# Sotuv paneli: qayta qo'ng'iroq sanasi kelgan murojaatlar — menejerga eslatma
+		"sotuv_crm.sotuv.api.remind_callbacks",
+		# Notanish raqamli qo'ng'iroqlar: 24 soatda murojaat bo'lmasa — yozuvi bilan o'chadi (sotuv/telefoniya.py)
+		"sotuv_crm.sotuv.telefoniya.purge_unknown_calls",
+	],
+	"cron": {
+		# Instagram izohlari va Direct: yangilari yig'ilib, AI javobiga navbatga qo'yiladi (sotuv/instagram.py)
+		"* * * * *": ["sotuv_crm.sotuv.instagram.poll"],
+		# Qo'ng'iroq yozuvlari: o'tkazib yuborilgan transkripsiyalar (AI) va saqlash muddati o'tgan fayllar
+		"*/15 * * * *": ["sotuv_crm.sotuv.stt.process_queue"],
+		# Instagram lead-formalari: webhook kelmay qolgan lidlar ham murojaat bo'lib tushadi (sotuv/meta.py)
+		"*/10 * * * *": ["sotuv_crm.sotuv.meta.poll_leads"],
+		"30 3 * * *": ["sotuv_crm.sotuv.stt.cleanup_old_recordings"],
+	},
+}
+
+# frappe.clear_cache() (bench migrate / deploy) bularni o'chirmaydi: operator Direct'da yozgan mijozga AI 24 soat jim
+# turadi (sotuv/instagram_dm.py). Kalit o'chsa ham keyingi tekshiruv Meta'dagi xabar vaqtidan uni qayta tiklaydi.
+persistent_cache_keys = ["mp_ig_human:*"]
 
 # scheduler_events = {
 # 	"all": [
@@ -204,9 +254,11 @@ app_license = "mit"
 # Overriding Methods
 # ------------------------------
 #
-# override_whitelisted_methods = {
-# 	"frappe.desk.doctype.event.event.get_events": "sotuv_crm.event.get_events"
-# }
+# ASMIZ Call Agent (sotuv menejeri telefonidagi ilova) manzilni o'zi qo'shadi — ikkalasi bizning telefoniyaga
+override_whitelisted_methods = {
+	"asmiz_call.api.ingest_call": "sotuv_crm.sotuv.telefoniya.ingest_call",
+	"target_zenit.telefoniya.api.ingest_call": "sotuv_crm.sotuv.telefoniya.ingest_call",
+}
 #
 # each overriding function accepts a `data` argument;
 # generated from the base implementation of the doctype dashboard,
