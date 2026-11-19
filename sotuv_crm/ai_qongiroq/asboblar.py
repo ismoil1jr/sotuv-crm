@@ -1,0 +1,117 @@
+"""AI qo'ng'iroq paytida chaqiradigan asboblar (korsatma.TOOLS). Har biri serverda tekshiriladi va natijasi
+qo'ng'iroq hujjatiga yoziladi (store.set) — AI'ning so'ziga ko'r-ko'rona ishonilmaydi: tovar kodi katalogda
+bo'lishi, manzil to'liq bo'lishi, sana kelajakda bo'lishi shart. Frappe'ga bog'liq emas.
+"""
+
+import datetime
+
+from sotuv_crm.ai_qongiroq import manzil
+from sotuv_crm.ai_qongiroq.korsatma import _som
+
+QISMLAR = ("viloyat", "tuman", "mahalla", "kocha", "uy", "xonadon", "moljal")
+NATIJALAR = ("Oladi", "Olmaydi", "Keyinroq")
+MAKS = 140  # Data maydon uzunligi
+TOPILMADI = "Katalogda topilmadi — mijozga «Menejerimiz aniqlab beradi» deng."
+
+
+class Asboblar:
+	def __init__(self, store, katalog, state=None, bugun=None, default_tovar=None):
+		self.store = store
+		self.katalog = katalog or []
+		self.state = dict(state or {})
+		self.bugun = datetime.date.fromisoformat(str(bugun)) if bugun else datetime.date.today()
+		self.default_tovar = default_tovar
+		self.tugatish = False
+		self.tugatish_sababi = None
+
+	def run(self, name, args):
+		fn = getattr(self, f"_{name}", None) if name in NOMLAR else None
+		if not fn:
+			return {"xato": f"Noma'lum asbob: {name}"}
+		return fn(**{k: v for k, v in (args or {}).items() if isinstance(k, str)})
+
+	def _set(self, **fields):
+		# Avval bazaga: yozilmasa (masalan, juda uzun qiymat) xotiradagi holat ham o'zgarmaydi — AI xatoni ko'radi
+		self.store.set(**fields)
+		self.state.update(fields)
+
+	# ---------- katalog ----------
+
+	def _katalogdan_qidirish(self, soz=None, **_):
+		q = manzil._fold(soz)
+		tokens = [t for t in q.split() if len(t) >= 3]
+		hits = []
+		for item in self.katalog:
+			name, code = manzil._fold(item.get("nom")), manzil._fold(item.get("kod"))
+			if q and (q in name or q == code or (tokens and all(t in name for t in tokens))):
+				hits.append(item)
+		if not hits:
+			return {"topildi": [], "xabar": TOPILMADI}
+		return {"topildi": [{"kod": i["kod"], "nom": i["nom"], "narx": _som(i.get("narx")), "holat": i.get("holat") or "bor"}
+		                    for i in hits[:5]]}
+
+	# ---------- manzil ----------
+
+	def _manzilni_saqlash(self, **qismlar):
+		merged = {k: self.state.get(k) for k in QISMLAR}
+		merged.update({k: v for k, v in qismlar.items() if k in QISMLAR and v not in (None, "") and str(v).strip()})
+		res = manzil.tekshir(merged)
+		fields = {k: (res["qismlar"].get(k) or "")[:MAKS] or None for k in QISMLAR}
+		fields.update(toliq_manzil=res["toliq"], xarita=res["xarita"])
+		if res["toliq"] != self.state.get("toliq_manzil") or not res["ok"]:
+			fields["manzil_tasdiqlandi"] = 0
+		self._set(**fields)
+		return {"ok": res["ok"], "yetishmaydi": res["yetishmaydi"], "savollar": res["savollar"], "toliq": res["toliq"]}
+
+	def _manzilni_tasdiqlash(self, **_):
+		res = manzil.tekshir({k: self.state.get(k) for k in QISMLAR})
+		if not res["ok"]:
+			return {"ok": False, "savollar": res["savollar"] or ["Manzil hali aytilmagan."]}
+		self._set(manzil_tasdiqlandi=1)
+		return {"ok": True, "toliq": res["toliq"]}
+
+	# ---------- natija ----------
+
+	def _natijani_saqlash(self, natija=None, tovar_kodi=None, soni=None, keyingi_qongiroq=None, izoh=None, xulosa=None, **_):
+		if natija not in NATIJALAR:
+			return {"ok": False, "xato": "natija «Oladi», «Olmaydi» yoki «Keyinroq» bo‘lishi kerak"}
+		item = None
+		code = (tovar_kodi or "").strip() or (self.default_tovar if natija == "Oladi" else None)
+		if code:
+			item = next((i for i in self.katalog if manzil._fold(i["kod"]) == manzil._fold(code)), None)
+			if not item and tovar_kodi:
+				return {"ok": False, "xato": f"«{tovar_kodi}» katalogda yo‘q — tovarni aniqlang (katalogdan_qidirish)"}
+		fields = {
+			"natija": natija,
+			"tovar": item["kod"] if item else (code or None),
+			"tovar_nomi": item["nom"] if item else None,
+			"soni": min(max(int(soni or 1), 1), 99) if natija == "Oladi" else None,
+			"keyingi_qongiroq": self._sana(keyingi_qongiroq) if natija == "Keyinroq" else None,
+			"izoh": (izoh or "").strip()[:500] or None,
+			"xulosa": (xulosa or "").strip()[:1000] or None,
+		}
+		self._set(**fields)
+		out = {"ok": True}
+		if natija == "Oladi" and not self.state.get("manzil_tasdiqlandi"):
+			out["eslatma"] = "Yetkazish manzili hali tasdiqlanmagan — mijozga to‘liq manzilni o‘qib berib, tasdiqlating."
+		return out
+
+	def _sana(self, value):
+		"""Qayta qo'ng'iroq sanasi: YYYY-MM-DD va bugundan keyin; bo'lmasa — ertaga."""
+		try:
+			date = datetime.date.fromisoformat(str(value or "")[:10])
+		except ValueError:
+			date = None
+		if not date or date <= self.bugun:
+			date = self.bugun + datetime.timedelta(days=1)
+		return date.isoformat()
+
+	# ---------- tugatish ----------
+
+	def _qongiroqni_tugatish(self, sabab=None, **_):
+		self.tugatish = True
+		self.tugatish_sababi = (sabab or "").strip()[:200] or None
+		return {"ok": True}
+
+
+NOMLAR = ("katalogdan_qidirish", "manzilni_saqlash", "manzilni_tasdiqlash", "natijani_saqlash", "qongiroqni_tugatish")

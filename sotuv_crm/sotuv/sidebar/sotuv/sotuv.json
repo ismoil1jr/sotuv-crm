@@ -5,7 +5,7 @@
  "doctype": "Sidebar",
  "header_icon": "phone",
  "idx": 0,
- "modified": "2026-11-20 01:00:00.000000",
+ "modified": "2026-11-20 02:30:00.000000",
  "modified_by": "Administrator",
  "module": "Sotuv",
  "name": "Sotuv",
@@ -50,11 +50,25 @@
    "parentfield": "items",
    "parenttype": "Sidebar",
    "type": "Link",
+   "label": "Qo‘ng‘iroq AI agent",
+   "link_type": "Page",
+   "link_to": "ai-qongiroq-agent",
+   "icon": "bot",
+   "idx": 3
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
+   "doctype": "Sidebar Item",
+   "parent": "Sotuv",
+   "parentfield": "items",
+   "parenttype": "Sidebar",
+   "type": "Link",
    "label": "Murojaatlar",
    "link_type": "DocType",
    "link_to": "Murojaat",
    "icon": "megaphone",
-   "idx": 3
+   "idx": 4
   },
   {
    "child": 0,
@@ -68,7 +82,7 @@
    "link_type": "DocType",
    "link_to": "Instagram Xabar",
    "icon": "instagram",
-   "idx": 4
+   "idx": 5
   },
   {
    "child": 0,
@@ -82,7 +96,7 @@
    "link_type": "DocType",
    "link_to": "Telefon Qongiroq",
    "icon": "phone-call",
-   "idx": 5
+   "idx": 6
   },
   {
    "child": 0,
@@ -96,7 +110,7 @@
    "link_type": "DocType",
    "link_to": "Menejer Xulosasi",
    "icon": "message-square",
-   "idx": 6
+   "idx": 7
   },
   {
    "child": 0,
@@ -110,7 +124,7 @@
    "link_type": "DocType",
    "link_to": "Shop",
    "icon": "store",
-   "idx": 7
+   "idx": 8
   },
   {
    "child": 0,
@@ -124,7 +138,7 @@
    "link_type": "DocType",
    "link_to": "Telefoniya Sozlamalari",
    "icon": "settings",
-   "idx": 8
+   "idx": 9
   },
   {
    "child": 0,
@@ -138,7 +152,21 @@
    "link_type": "DocType",
    "link_to": "Sotuv Sozlamalari",
    "icon": "sliders-horizontal",
-   "idx": 9
+   "idx": 10
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
+   "doctype": "Sidebar Item",
+   "parent": "Sotuv",
+   "parentfield": "items",
+   "parenttype": "Sidebar",
+   "type": "Link",
+   "label": "AI qo‘ng‘iroq sozlamalari",
+   "link_type": "DocType",
+   "link_to": "AI Qongiroq Sozlamalari",
+   "icon": "settings",
+   "idx": 11
   }
  ]
 }

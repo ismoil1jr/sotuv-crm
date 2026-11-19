@@ -1,0 +1,261 @@
+{
+ "actions": [],
+ "creation": "2026-11-20 02:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "section_asosiy",
+  "holat_html",
+  "yoqilgan",
+  "rejim",
+  "sinov_raqamlar",
+  "column_break_asosiy",
+  "avto_qongiroq",
+  "avto_kechikish_daqiqa",
+  "ish_vaqti_boshi",
+  "ish_vaqti_oxiri",
+  "bir_vaqtda",
+  "maks_daqiqa",
+  "section_openai",
+  "openai_api_kalit",
+  "live_model",
+  "ovoz",
+  "column_break_openai",
+  "backend_model",
+  "store",
+  "qoshimcha_korsatma",
+  "section_sip",
+  "sip_host",
+  "sip_port",
+  "chiquvchi_raqam",
+  "column_break_sip",
+  "sip_login",
+  "sip_parol",
+  "section_narx",
+  "openai_narx",
+  "sip_narx",
+  "column_break_narx",
+  "backend_kirish_narx",
+  "backend_chiqish_narx"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_asosiy",
+   "fieldtype": "Section Break",
+   "label": "Asosiy"
+  },
+  {
+   "fieldname": "holat_html",
+   "fieldtype": "HTML",
+   "label": "Holat"
+  },
+  {
+   "fieldname": "yoqilgan",
+   "fieldtype": "Check",
+   "label": "AI qo‘ng‘iroq yoqilgan",
+   "default": "0"
+  },
+  {
+   "fieldname": "rejim",
+   "fieldtype": "Select",
+   "label": "Rejim",
+   "options": "Sinov\nIshchi",
+   "default": "Sinov",
+   "description": "Sinov — faqat pastdagi ro‘yxatdagi raqamlarga qo‘ng‘iroq qilinadi. Ishchi — barcha murojaatlarga."
+  },
+  {
+   "fieldname": "sinov_raqamlar",
+   "fieldtype": "Small Text",
+   "label": "Sinov raqamlari",
+   "description": "Har qatorda bitta raqam, masalan +998 90 123 45 67. Sinov rejimida faqat shularga qo‘ng‘iroq qilinadi."
+  },
+  {
+   "fieldname": "column_break_asosiy",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "avto_qongiroq",
+   "fieldtype": "Check",
+   "label": "Yangi murojaatga avtomatik qo‘ng‘iroq",
+   "default": "0",
+   "description": "Ish vaqtida, yangi murojaat tushgandan biroz keyin AI o‘zi qo‘ng‘iroq qiladi."
+  },
+  {
+   "fieldname": "avto_kechikish_daqiqa",
+   "fieldtype": "Int",
+   "label": "Avtomatik qo‘ng‘iroq kechikishi (daqiqa)",
+   "default": "2"
+  },
+  {
+   "fieldname": "ish_vaqti_boshi",
+   "fieldtype": "Time",
+   "label": "Ish vaqti boshlanishi",
+   "default": "09:00:00"
+  },
+  {
+   "fieldname": "ish_vaqti_oxiri",
+   "fieldtype": "Time",
+   "label": "Ish vaqti tugashi",
+   "default": "20:00:00"
+  },
+  {
+   "fieldname": "bir_vaqtda",
+   "fieldtype": "Int",
+   "label": "Bir vaqtda qo‘ng‘iroqlar",
+   "default": "2",
+   "description": "Shundan ko‘p qo‘ng‘iroq bir vaqtda ketmaydi (ishchi soni ham shunchalik bo‘lsin)."
+  },
+  {
+   "fieldname": "maks_daqiqa",
+   "fieldtype": "Int",
+   "label": "Maksimal davomiylik (daqiqa)",
+   "default": "8",
+   "description": "Shu vaqtdan keyin AI muloyim xayrlashib, qo‘ng‘iroqni tugatadi."
+  },
+  {
+   "fieldname": "section_openai",
+   "fieldtype": "Section Break",
+   "label": "OpenAI GPT-Live"
+  },
+  {
+   "fieldname": "openai_api_kalit",
+   "fieldtype": "Password",
+   "label": "OpenAI API kalit",
+   "description": "platform.openai.com → API keys"
+  },
+  {
+   "fieldname": "live_model",
+   "fieldtype": "Data",
+   "label": "Ovozli model",
+   "default": "gpt-live-1"
+  },
+  {
+   "fieldname": "ovoz",
+   "fieldtype": "Data",
+   "label": "Ovoz",
+   "default": "marin",
+   "description": "marin, cedar, … yoki custom voice ID"
+  },
+  {
+   "fieldname": "column_break_openai",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "backend_model",
+   "fieldtype": "Data",
+   "label": "Backend model (asboblar)",
+   "default": "gpt-6-luna"
+  },
+  {
+   "fieldname": "store",
+   "fieldtype": "Check",
+   "label": "Yozuvni OpenAI’da ham saqlash (store)",
+   "default": "1",
+   "description": "Yoqilgan bo‘lsa, aniq stereo yozuv OpenAI’dan olinadi (loyihada storage yoqilgan bo‘lishi kerak). Bo‘lmasa yozuv sideband audio’dan yig‘iladi."
+  },
+  {
+   "fieldname": "qoshimcha_korsatma",
+   "fieldtype": "Small Text",
+   "label": "AI uchun qo‘shimcha ko‘rsatma",
+   "description": "Masalan: «Bugun yetkazish bepul» — AI suhbatda shunga amal qiladi."
+  },
+  {
+   "fieldname": "section_sip",
+   "fieldtype": "Section Break",
+   "label": "Twilio SIP trunk"
+  },
+  {
+   "fieldname": "sip_host",
+   "fieldtype": "Data",
+   "label": "Termination SIP URI",
+   "description": "Twilio → Elastic SIP Trunking → Trunk → Termination: masalan pandoo.pstn.twilio.com. Secure Trunking (TLS + SRTP) yoqilgan bo‘lishi shart."
+  },
+  {
+   "fieldname": "sip_port",
+   "fieldtype": "Int",
+   "label": "Port",
+   "default": "5061"
+  },
+  {
+   "fieldname": "chiquvchi_raqam",
+   "fieldtype": "Data",
+   "label": "Chiquvchi raqam (caller ID)",
+   "description": "Twilio’da sotib olingan raqam, E.164: +14155550100"
+  },
+  {
+   "fieldname": "column_break_sip",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "sip_login",
+   "fieldtype": "Data",
+   "label": "SIP login",
+   "description": "Trunk → Authentication → Credential List"
+  },
+  {
+   "fieldname": "sip_parol",
+   "fieldtype": "Password",
+   "label": "SIP parol"
+  },
+  {
+   "fieldname": "section_narx",
+   "fieldtype": "Section Break",
+   "label": "Narx (taxminiy hisob uchun)",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "openai_narx",
+   "fieldtype": "Float",
+   "label": "OpenAI GPT-Live ($/daqiqa)",
+   "default": "0.05"
+  },
+  {
+   "fieldname": "sip_narx",
+   "fieldtype": "Float",
+   "label": "Twilio → O‘zbekiston ($/daqiqa)",
+   "default": "0.194"
+  },
+  {
+   "fieldname": "column_break_narx",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "backend_kirish_narx",
+   "fieldtype": "Float",
+   "label": "Backend kirish ($ / 1M token)",
+   "default": "0.10"
+  },
+  {
+   "fieldname": "backend_chiqish_narx",
+   "fieldtype": "Float",
+   "label": "Backend chiqish ($ / 1M token)",
+   "default": "0.50"
+  }
+ ],
+ "links": [],
+ "modified": "2026-11-20 02:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "AI Qongiroq",
+ "name": "AI Qongiroq Sozlamalari",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  },
+  {
+   "role": "Marketplace Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "issingle": 1,
+ "track_changes": 1
+}

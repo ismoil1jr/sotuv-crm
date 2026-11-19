@@ -1,0 +1,435 @@
+{
+ "actions": [],
+ "creation": "2026-11-20 02:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "holat",
+  "natija",
+  "simulyatsiya",
+  "avto",
+  "brauzer",
+  "column_break_mijoz",
+  "murojaat",
+  "shop",
+  "mijoz_ismi",
+  "telefon",
+  "normal_telefon",
+  "column_break_vaqt",
+  "boshlagan",
+  "boshlandi",
+  "javob_berdi",
+  "tugadi",
+  "davomiyligi",
+  "tugash_sababi",
+  "section_natija",
+  "tovar",
+  "tovar_nomi",
+  "soni",
+  "keyingi_qongiroq",
+  "column_break_natija",
+  "xulosa",
+  "izoh",
+  "section_manzil",
+  "toliq_manzil",
+  "manzil_tasdiqlandi",
+  "xarita",
+  "column_break_manzil",
+  "viloyat",
+  "tuman",
+  "mahalla",
+  "kocha",
+  "uy",
+  "xonadon",
+  "moljal",
+  "section_tasdiq",
+  "tasdiqlandi",
+  "tasdiqlagan",
+  "tasdiq_vaqti",
+  "section_yozuv",
+  "yozuv",
+  "yozuv_manba",
+  "transkript",
+  "gaplar",
+  "section_texnik",
+  "session_id",
+  "openai_soniya",
+  "backend_kirish_token",
+  "backend_chiqish_token",
+  "narx",
+  "column_break_texnik",
+  "xato",
+  "jurnal"
+ ],
+ "fields": [
+  {
+   "fieldname": "holat",
+   "fieldtype": "Select",
+   "label": "Holat",
+   "options": "Navbatda\nJiringlamoqda\nGaplashmoqda\nTugadi\nJavob bermadi\nXato",
+   "default": "Navbatda",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "natija",
+   "fieldtype": "Select",
+   "label": "Natija",
+   "options": "\nOladi\nOlmaydi\nKeyinroq\nJavob bermadi",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "simulyatsiya",
+   "fieldtype": "Check",
+   "label": "Simulyatsiya",
+   "description": "Soxta suhbat: murojaatga yozilmaydi",
+   "read_only": 1
+  },
+  {
+   "fieldname": "avto",
+   "fieldtype": "Check",
+   "label": "Avtomatik",
+   "description": "Yangi murojaatga AI o‘zi qo‘ng‘iroq qilgan",
+   "read_only": 1
+  },
+  {
+   "fieldname": "brauzer",
+   "fieldtype": "Check",
+   "label": "Brauzer sinovi",
+   "description": "Mikrofon orqali sinov (WebRTC): murojaatga yozilmaydi",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_mijoz",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "murojaat",
+   "fieldtype": "Link",
+   "label": "Murojaat",
+   "options": "Murojaat",
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "shop",
+   "fieldtype": "Link",
+   "label": "Do‘kon",
+   "options": "Shop",
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "mijoz_ismi",
+   "fieldtype": "Data",
+   "label": "Mijoz",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "telefon",
+   "fieldtype": "Data",
+   "label": "Telefon",
+   "options": "Phone"
+  },
+  {
+   "fieldname": "normal_telefon",
+   "fieldtype": "Data",
+   "label": "Telefon (normal)",
+   "hidden": 1
+  },
+  {
+   "fieldname": "column_break_vaqt",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "boshlagan",
+   "fieldtype": "Link",
+   "label": "Boshlagan",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "boshlandi",
+   "fieldtype": "Datetime",
+   "label": "Boshlandi",
+   "read_only": 1
+  },
+  {
+   "fieldname": "javob_berdi",
+   "fieldtype": "Datetime",
+   "label": "Javob berdi",
+   "read_only": 1
+  },
+  {
+   "fieldname": "tugadi",
+   "fieldtype": "Datetime",
+   "label": "Tugadi",
+   "read_only": 1
+  },
+  {
+   "fieldname": "davomiyligi",
+   "fieldtype": "Int",
+   "label": "Suhbat (soniya)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "tugash_sababi",
+   "fieldtype": "Data",
+   "label": "Tugash sababi",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_natija",
+   "fieldtype": "Section Break",
+   "label": "Natija"
+  },
+  {
+   "fieldname": "tovar",
+   "fieldtype": "Link",
+   "label": "Tovar",
+   "options": "Item"
+  },
+  {
+   "fieldname": "tovar_nomi",
+   "fieldtype": "Data",
+   "label": "Tovar nomi"
+  },
+  {
+   "fieldname": "soni",
+   "fieldtype": "Int",
+   "label": "Soni"
+  },
+  {
+   "fieldname": "keyingi_qongiroq",
+   "fieldtype": "Date",
+   "label": "Qayta qo‘ng‘iroq"
+  },
+  {
+   "fieldname": "column_break_natija",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "xulosa",
+   "fieldtype": "Small Text",
+   "label": "AI xulosasi"
+  },
+  {
+   "fieldname": "izoh",
+   "fieldtype": "Small Text",
+   "label": "Izoh"
+  },
+  {
+   "fieldname": "section_manzil",
+   "fieldtype": "Section Break",
+   "label": "Yetkazish manzili"
+  },
+  {
+   "fieldname": "toliq_manzil",
+   "fieldtype": "Small Text",
+   "label": "To‘liq manzil"
+  },
+  {
+   "fieldname": "manzil_tasdiqlandi",
+   "fieldtype": "Check",
+   "label": "Mijoz manzilni tasdiqladi"
+  },
+  {
+   "fieldname": "xarita",
+   "fieldtype": "Data",
+   "label": "Xarita",
+   "options": "URL",
+   "length": 1000
+  },
+  {
+   "fieldname": "column_break_manzil",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "viloyat",
+   "fieldtype": "Data",
+   "label": "Viloyat"
+  },
+  {
+   "fieldname": "tuman",
+   "fieldtype": "Data",
+   "label": "Tuman / shahar"
+  },
+  {
+   "fieldname": "mahalla",
+   "fieldtype": "Data",
+   "label": "Mahalla"
+  },
+  {
+   "fieldname": "kocha",
+   "fieldtype": "Data",
+   "label": "Ko‘cha"
+  },
+  {
+   "fieldname": "uy",
+   "fieldtype": "Data",
+   "label": "Uy"
+  },
+  {
+   "fieldname": "xonadon",
+   "fieldtype": "Data",
+   "label": "Xonadon"
+  },
+  {
+   "fieldname": "moljal",
+   "fieldtype": "Data",
+   "label": "Mo‘ljal"
+  },
+  {
+   "fieldname": "section_tasdiq",
+   "fieldtype": "Section Break",
+   "label": "Menejer tasdig‘i"
+  },
+  {
+   "fieldname": "tasdiqlandi",
+   "fieldtype": "Check",
+   "label": "Buyurtma tasdiqlandi",
+   "read_only": 1
+  },
+  {
+   "fieldname": "tasdiqlagan",
+   "fieldtype": "Link",
+   "label": "Tasdiqlagan",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "tasdiq_vaqti",
+   "fieldtype": "Datetime",
+   "label": "Tasdiq vaqti",
+   "read_only": 1
+  },
+  {
+   "fieldname": "section_yozuv",
+   "fieldtype": "Section Break",
+   "label": "Yozuv va transkript"
+  },
+  {
+   "fieldname": "yozuv",
+   "fieldtype": "Attach",
+   "label": "Yozuv (chap — mijoz, o‘ng — AI)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "yozuv_manba",
+   "fieldtype": "Data",
+   "label": "Yozuv manbai",
+   "read_only": 1
+  },
+  {
+   "fieldname": "transkript",
+   "fieldtype": "Long Text",
+   "label": "Transkript",
+   "read_only": 1
+  },
+  {
+   "fieldname": "gaplar",
+   "fieldtype": "Long Text",
+   "label": "Gaplar (JSON)",
+   "hidden": 1
+  },
+  {
+   "fieldname": "section_texnik",
+   "fieldtype": "Section Break",
+   "label": "Texnik",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "session_id",
+   "fieldtype": "Data",
+   "label": "OpenAI session ID",
+   "read_only": 1
+  },
+  {
+   "fieldname": "openai_soniya",
+   "fieldtype": "Int",
+   "label": "OpenAI soniya",
+   "read_only": 1
+  },
+  {
+   "fieldname": "backend_kirish_token",
+   "fieldtype": "Int",
+   "label": "Backend kirish token",
+   "read_only": 1
+  },
+  {
+   "fieldname": "backend_chiqish_token",
+   "fieldtype": "Int",
+   "label": "Backend chiqish token",
+   "read_only": 1
+  },
+  {
+   "fieldname": "narx",
+   "fieldtype": "Float",
+   "label": "Taxminiy narx ($)",
+   "precision": "4",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_texnik",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "xato",
+   "fieldtype": "Small Text",
+   "label": "Xato",
+   "read_only": 1
+  },
+  {
+   "fieldname": "jurnal",
+   "fieldtype": "Code",
+   "label": "AI asboblari jurnali",
+   "options": "JSON",
+   "read_only": 1
+  }
+ ],
+ "links": [],
+ "modified": "2026-11-20 02:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "AI Qongiroq",
+ "name": "AI Qongiroq",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Marketplace Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Shop Sales Manager",
+   "read": 1,
+   "write": 1,
+   "report": 1
+  },
+  {
+   "role": "Shop Seller",
+   "read": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "autoname": "format:AIQ-{YYYY}-{#####}",
+ "title_field": "mijoz_ismi",
+ "show_title_field_in_link": 1,
+ "search_fields": "telefon,mijoz_ismi",
+ "track_changes": 0
+}

@@ -54,7 +54,11 @@ app_include_js = ["/assets/sotuv_crm/js/voice_note.js", "/assets/sotuv_crm/js/so
 
 # include js in doctype views
 # Tovar formasida «SMM havolasi» (Instagram reklama formasi → murojaat shu tovar bo'yicha)
-doctype_js = {"Item": "public/js/item_crm.js"}
+doctype_js = {
+	"Item": "public/js/item_crm.js",
+	# Murojaat formasida «🤖 AI qo'ng'iroq» tugmasi (ai_qongiroq)
+	"Murojaat": "public/js/murojaat_ai.js",
+}
 # doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
 # doctype_kanban_js = {"doctype" : "public/js/doctype_kanban.js"}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
@@ -164,6 +168,7 @@ permission_query_conditions = {
 	"Telefon Qongiroq": "sotuv_crm.permissions.telefon_qongiroq_query",
 	"Menejer Xulosasi": "sotuv_crm.permissions.menejer_xulosasi_query",
 	"Instagram Xabar": "sotuv_crm.permissions.instagram_xabar_query",
+	"AI Qongiroq": "sotuv_crm.permissions.ai_qongiroq_query",
 	# Sotuvchi boshqa do'konlar a'zolarini va adminlarni ko'rmasin (Desk User'da standart "Select" bor)
 	"User": "sotuv_crm.permissions.user_query",
 }
@@ -176,6 +181,7 @@ has_permission = {
 	"Telefon Qongiroq": "sotuv_crm.permissions.telefon_qongiroq_has_permission",
 	"Menejer Xulosasi": "sotuv_crm.permissions.shop_has_permission",
 	"Instagram Xabar": "sotuv_crm.permissions.shop_has_permission",
+	"AI Qongiroq": "sotuv_crm.permissions.shop_has_permission",
 	"User": "sotuv_crm.permissions.user_has_permission",
 }
 
@@ -207,11 +213,13 @@ scheduler_events = {
 	],
 	"cron": {
 		# Instagram izohlari va Direct: yangilari yig'ilib, AI javobiga navbatga qo'yiladi (sotuv/instagram.py)
-		"* * * * *": ["sotuv_crm.sotuv.instagram.poll"],
+		# AI qo'ng'iroq: yangi murojaatlarga avtomatik qo'ng'iroq (sozlamada yoqilgan bo'lsa, ish vaqtida)
+		"* * * * *": ["sotuv_crm.sotuv.instagram.poll", "sotuv_crm.ai_qongiroq.avto.avtomatik"],
 		# Qo'ng'iroq yozuvlari: o'tkazib yuborilgan transkripsiyalar (AI) va saqlash muddati o'tgan fayllar
 		"*/15 * * * *": ["sotuv_crm.sotuv.stt.process_queue"],
 		# Instagram lead-formalari: webhook kelmay qolgan lidlar ham murojaat bo'lib tushadi (sotuv/meta.py)
-		"*/10 * * * *": ["sotuv_crm.sotuv.meta.poll_leads"],
+		# AI qo'ng'iroq: ishchisi o'lib qolgan qo'ng'iroqlar «Xato» bilan yopiladi
+		"*/10 * * * *": ["sotuv_crm.sotuv.meta.poll_leads", "sotuv_crm.ai_qongiroq.avto.osilib_qolganlar"],
 		"30 3 * * *": ["sotuv_crm.sotuv.stt.cleanup_old_recordings"],
 	},
 }

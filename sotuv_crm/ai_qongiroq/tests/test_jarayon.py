@@ -1,0 +1,211 @@
+"""Jarayon: sideband hodisalari -> holat, transkript, yozuv, asboblar, go'shakni qo'yish (soxta soat bilan)."""
+
+import base64
+import json
+import shutil
+import tempfile
+import unittest
+from array import array
+
+from sotuv_crm.ai_qongiroq.asboblar import Asboblar
+from sotuv_crm.ai_qongiroq.jarayon import Jarayon
+from sotuv_crm.ai_qongiroq.yozuv import Yozuvchi
+
+KATALOG = [{"kod": "PB-1", "nom": "Panda Books", "narx": 189000, "holat": "bor"}]
+
+
+class Clock:
+	def __init__(self):
+		self.t = 100.0
+
+	def __call__(self):
+		return self.t
+
+
+class FakeStore:
+	def __init__(self):
+		self.fields, self.events, self.listen, self.stop = {}, [], False, False
+
+	def set(self, **fields):
+		self.fields.update(fields)
+
+	def publish(self, event, data):
+		self.events.append((event, data))
+
+	def listening(self):
+		return self.listen
+
+	def stop_requested(self):
+		return self.stop
+
+	def now(self):
+		return "2026-11-20 10:00:00"
+
+
+class FakeConn:
+	def __init__(self):
+		self.sent, self.hangups = [], 0
+
+	def send(self, event):
+		self.sent.append(event)
+
+	def hangup(self):
+		self.hangups += 1
+
+
+def audio(ms, value=100):
+	return base64.b64encode(array("h", [value] * (24 * ms)).tobytes()).decode()
+
+
+class Base(unittest.TestCase):
+	def setUp(self):
+		self.dir = tempfile.mkdtemp()
+		self.addCleanup(shutil.rmtree, self.dir, True)
+		self.clock, self.store, self.conn = Clock(), FakeStore(), FakeConn()
+		self.asboblar = Asboblar(self.store, KATALOG, bugun="2026-11-20")
+		self.j = Jarayon(self.store, self.conn, self.asboblar, Yozuvchi(self.dir), salom="Salom ber",
+		                 maks_soniya=60, clock=self.clock)
+		self.addCleanup(self.j.yozuvchi.close)
+
+	def ev(self, type_, **kw):
+		self.j.on_event({"type": type_, **kw})
+
+	def tick(self, seconds=0.0):
+		self.clock.t += seconds
+		self.j.tick()
+
+	def function_call(self, name, args, call_id="call_1"):
+		self.ev("response.event", event_id=f"e_{call_id}", delegation_id="del_1", event={
+			"type": "response.output_item.done",
+			"item": {"type": "function_call", "call_id": call_id, "name": name, "arguments": json.dumps(args)},
+		})
+
+
+class TestHolat(Base):
+	def test_ringing_then_answered_sends_greeting(self):
+		self.ev("transport.ringing", event_id="r1")
+		self.assertEqual(self.store.fields["holat"], "Jiringlamoqda")
+		self.ev("transport.answered", event_id="a1")
+		self.assertEqual(self.store.fields["holat"], "Gaplashmoqda")
+		self.assertEqual(self.store.fields["javob_berdi"], "2026-11-20 10:00:00")
+		greet = self.conn.sent[0]
+		self.assertEqual((greet["type"], greet["delegation_id"], greet["content"]), ("session.commentary.append", None, "Salom ber"))
+
+	def test_replayed_event_is_ignored(self):
+		self.ev("transport.answered", event_id="a1")
+		self.ev("transport.answered", event_id="a1")
+		self.assertEqual(len(self.conn.sent), 1)
+
+	def test_failed_call_is_no_answer(self):
+		self.ev("transport.failed", event_id="f1", error={"code": "busy_here", "message": "Busy"})
+		self.assertEqual(self.store.fields["holat"], "Javob bermadi")
+		self.assertIn("busy_here", self.store.fields["xato"])
+		self.assertTrue(self.j.ending)
+
+	def test_closed_records_reason_and_usage(self):
+		self.ev("session.usage.updated", event_id="u1", usage={"seconds": 42})
+		self.ev("session.closed", event_id="c1", reason="remote_hangup", usage={"seconds": 45})
+		self.assertTrue(self.j.done)
+		self.assertEqual((self.store.fields["tugash_sababi"], self.store.fields["openai_soniya"]), ("remote_hangup", 45))
+
+
+class TestTranskript(Base):
+	def test_deltas_are_published_and_flushed(self):
+		self.ev("session.output_transcript.delta", event_id="t1", delta="Assalomu", start_ms=0, end_ms=400)
+		self.ev("session.output_transcript.delta", event_id="t2", delta=" alaykum", start_ms=400, end_ms=800)
+		self.ev("session.input_transcript.delta", event_id="t3", delta="Va alaykum", start_ms=1200, end_ms=1800)
+		gaps = [d for e, d in self.store.events if e == "ai_qongiroq_gap"]
+		self.assertEqual([(g["i"], g["kim"], g["yangi"]) for g in gaps], [(0, "ai", True), (0, "ai", False), (1, "mijoz", True)])
+		self.assertNotIn("transkript", self.store.fields)
+		self.tick(2)
+		self.assertEqual(self.store.fields["transkript"], "AI: Assalomu alaykum\nMijoz: Va alaykum")
+		self.assertEqual(len(json.loads(self.store.fields["gaplar"])), 2)
+
+
+class TestAsbob(Base):
+	def test_function_call_runs_tool_and_continues_response(self):
+		self.function_call("manzilni_saqlash", {"viloyat": "Toshkent", "tuman": "Chilonzor tumani", "moljal": "Metro"})
+		out, cont = self.conn.sent
+		self.assertEqual((out["type"], out["item"]["type"], out["item"]["call_id"]),
+		                 ("response.item.create", "function_call_output", "call_1"))
+		self.assertTrue(json.loads(out["item"]["output"])["ok"])
+		self.assertEqual(cont["type"], "response.create")
+		self.assertEqual(self.store.fields["viloyat"], "Toshkent shahri")
+		asbob = [d for e, d in self.store.events if e == "ai_qongiroq_asbob"][0]
+		self.assertEqual(asbob["asbob"], "manzilni_saqlash")
+		self.assertEqual(asbob["maydonlar"]["tuman"], "Chilonzor tumani")
+
+	def test_same_call_id_runs_once(self):
+		self.function_call("katalogdan_qidirish", {"soz": "panda"})
+		self.function_call("katalogdan_qidirish", {"soz": "panda"})
+		self.assertEqual(len(self.conn.sent), 2)
+
+	def test_tool_exception_returns_error_output(self):
+		self.function_call("natijani_saqlash", {"natija": "Oladi", "soni": "ikki"})
+		self.assertIn("xato", json.loads(self.conn.sent[0]["item"]["output"]))
+
+	def test_backend_usage_is_summed(self):
+		for i in (1, 2):
+			self.ev("response.event", event_id=f"rc{i}", event={"type": "response.completed",
+			                                                     "response": {"usage": {"input_tokens": 1000, "output_tokens": 50}}})
+		self.tick(2)
+		self.assertEqual((self.store.fields["backend_kirish_token"], self.store.fields["backend_chiqish_token"]), (2000, 100))
+
+
+class TestTugatish(Base):
+	def test_hangs_up_after_goodbye_audio_goes_quiet(self):
+		self.ev("transport.answered", event_id="a1")
+		self.function_call("qongiroqni_tugatish", {"sabab": "xayrlashdik"})
+		self.ev("session.output_audio.delta", delta=audio(500), start_ms=5000, end_ms=5500)
+		self.tick(0.5)
+		self.assertEqual(self.conn.hangups, 0)  # xayrlashuv hali eshitilmoqda
+		self.tick(1.6)
+		self.assertEqual(self.conn.hangups, 1)
+		self.tick(1)
+		self.assertEqual(self.conn.hangups, 1)
+
+	def test_hangs_up_anyway_after_max_wait(self):
+		self.function_call("qongiroqni_tugatish", {"sabab": "x"})
+		for _ in range(30):
+			self.ev("session.output_audio.delta", delta=audio(20), start_ms=0, end_ms=20)
+			self.tick(0.5)
+		self.assertEqual(self.conn.hangups, 1)
+
+	def test_time_limit_asks_goodbye_then_hangs_up(self):
+		self.ev("transport.answered", event_id="a1")
+		self.tick(61)
+		self.assertEqual(self.conn.sent[-1]["type"], "session.instructions.append")
+		self.assertEqual(self.conn.hangups, 0)
+		self.tick(21)
+		self.assertEqual(self.conn.hangups, 1)
+
+	def test_long_end_reason_fits_column(self):
+		self.function_call("qongiroqni_tugatish", {"sabab": "x" * 300})
+		self.ev("session.closed", event_id="c1", reason="close_requested", usage={"seconds": 5})
+		self.assertLessEqual(len(self.store.fields["tugash_sababi"]), 140)
+
+	def test_admin_stop(self):
+		self.store.stop = True
+		self.tick(1.1)
+		self.assertEqual(self.conn.hangups, 1)
+		self.assertEqual(self.store.fields["tugash_sababi"], "Admin to‘xtatdi")
+
+
+class TestOvoz(Base):
+	def test_audio_recorded_and_streamed_only_when_listening(self):
+		self.ev("session.input_audio.append", audio=audio(100))
+		self.tick(0.3)
+		self.assertFalse([e for e, _ in self.store.events if e == "ai_qongiroq_ovoz"])
+		self.store.listen = True
+		self.tick(2.1)  # tinglovchi borligi har 2 soniyada tekshiriladi
+		self.ev("session.output_audio.delta", delta=audio(100), start_ms=0, end_ms=100)
+		self.tick(0.3)
+		packets = [d for e, d in self.store.events if e == "ai_qongiroq_ovoz"]
+		self.assertEqual(len(packets), 1)
+		self.assertEqual((packets[0]["sr"], len(packets[0]["ai"]), packets[0]["mijoz"]), (8000, 1, []))
+		path = self.j.finish(f"{self.dir}/r.wav")
+		self.assertTrue(path.endswith("r.wav"))
+
+
+if __name__ == "__main__":
+	unittest.main()

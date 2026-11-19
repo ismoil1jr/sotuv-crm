@@ -160,6 +160,10 @@ def murojaat_query(user=None):
 	return shop_query("Murojaat", user)
 
 
+def ai_qongiroq_query(user=None):
+	return shop_query("AI Qongiroq", user)
+
+
 def instagram_xabar_query(user=None):
 	return shop_query("Instagram Xabar", user)
 

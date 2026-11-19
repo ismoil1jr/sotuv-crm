@@ -1,0 +1,98 @@
+"""Ko'rsatma: OpenAI GPT-Live sessiya so'rovi (SIP + Responses delegation) to'g'ri yig'iladi."""
+
+import unittest
+
+from sotuv_crm.ai_qongiroq import korsatma
+
+CFG = {
+	"openai_api_kalit": "sk-test",
+	"live_model": "gpt-live-1",
+	"ovoz": "marin",
+	"backend_model": "gpt-6-luna",
+	"store": 1,
+	"sip_host": "pandoo.pstn.twilio.com",
+	"sip_port": 5061,
+	"sip_login": "ai-agent",
+	"sip_parol": "secret",
+	"chiquvchi_raqam": "+1 415 555 0100",
+}
+CTX = {
+	"shop_name": "Pandoo",
+	"malumot": "Yetkazish Toshkent bo'ylab 1 kun, to'lov naqd.",
+	"mijoz_ismi": "Dilnoza",
+	"tovar_nomi": "Panda Books",
+	"manba": "Instagram",
+	"izoh": "",
+	"bugun": "2026-11-20",
+	"katalog": [{"kod": "PB-1", "nom": "Panda Books", "narx": 189000, "holat": "bor"}],
+	"qoshimcha": "",
+}
+
+
+class TestPayload(unittest.TestCase):
+	def payload(self, **cfg):
+		return korsatma.session_payload({**CFG, **cfg}, CTX, "998901234567")
+
+	def test_transport_is_sips_trunk_with_digest(self):
+		t = self.payload()["transport"]
+		self.assertEqual(t["type"], "sip")
+		self.assertEqual(t["destination"], "+998901234567")
+		self.assertEqual(t["trunk"]["provider_url"], "sips:pandoo.pstn.twilio.com:5061")
+		self.assertEqual(t["trunk"]["auth"], {"type": "digest", "username": "ai-agent", "password": "secret"})
+		self.assertEqual(t["trunk"]["caller_number"], "+14155550100")
+
+	def test_session_uses_responses_delegation_with_tools(self):
+		s = self.payload()["session"]
+		self.assertEqual((s["model"], s["audio"]["output"]["voice"], s["store"]), ("gpt-live-1", "marin", True))
+		d = s["delegation"]
+		self.assertEqual((d["type"], d["responses"]["model"]), ("responses", "gpt-6-luna"))
+		names = [t["name"] for t in d["responses"]["tools"]]
+		self.assertEqual(names, ["katalogdan_qidirish", "manzilni_saqlash", "manzilni_tasdiqlash", "natijani_saqlash",
+		                         "qongiroqni_tugatish"])
+		for tool in d["responses"]["tools"]:
+			params = tool["parameters"]
+			self.assertEqual(sorted(params["required"]), sorted(params["properties"]), tool["name"])
+			self.assertFalse(params["additionalProperties"])
+
+	def test_instructions_carry_shop_customer_and_delegation_policy(self):
+		s = self.payload()["session"]
+		self.assertIn("Pandoo", s["instructions"])
+		self.assertIn("Dilnoza", s["instructions"])
+		self.assertIn("<|SpawnThinking|>", s["instructions"])
+		backend = s["delegation"]["responses"]["instructions"]
+		self.assertIn("PB-1", backend)
+		self.assertIn("189 000", backend)
+		self.assertIn("2026-11-20", backend)
+
+	def test_greeting_is_developer_message(self):
+		item = self.payload()["session"]["input"][0]
+		self.assertEqual((item["type"], item["role"]), ("message", "developer"))
+		self.assertIn("Dilnoza", item["content"][0]["text"])
+
+	def test_browser_transport_is_webrtc_offer(self):
+		p = korsatma.session_payload(CFG, CTX, None, sdp="v=0 offer")
+		self.assertEqual(p["transport"], {"type": "webrtc", "sdp": "v=0 offer"})
+		self.assertEqual(p["session"]["delegation"]["type"], "responses")
+
+	def test_store_off(self):
+		self.assertFalse(self.payload(store=0)["session"]["store"])
+
+
+class TestKamchilik(unittest.TestCase):
+	def test_lists_missing_settings(self):
+		missing = korsatma.kamchiliklar({**CFG, "openai_api_kalit": "", "sip_host": "", "chiquvchi_raqam": "123"})
+		self.assertEqual(len(missing), 3)
+
+	def test_complete_settings(self):
+		self.assertEqual(korsatma.kamchiliklar(CFG), [])
+
+
+class TestE164(unittest.TestCase):
+	def test_formats(self):
+		self.assertEqual(korsatma.e164("998901234567"), "+998901234567")
+		self.assertEqual(korsatma.e164("+1 (415) 555-0100"), "+14155550100")
+		self.assertIsNone(korsatma.e164("12"))
+
+
+if __name__ == "__main__":
+	unittest.main()
