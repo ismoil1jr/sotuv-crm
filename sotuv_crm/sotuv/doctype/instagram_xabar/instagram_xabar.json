@@ -1,0 +1,185 @@
+{
+ "actions": [],
+ "autoname": "IGX-.#####",
+ "creation": "2026-11-17 10:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "module": "Sotuv",
+ "name": "Instagram Xabar",
+ "owner": "Administrator",
+ "modified_by": "Administrator",
+ "modified": "2026-11-18 18:30:00.000000",
+ "links": [],
+ "states": [],
+ "row_format": "Dynamic",
+ "sort_field": "vaqt",
+ "sort_order": "DESC",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Marketplace Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Shop Seller",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  },
+  {
+   "role": "Shop Sales Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  }
+ ],
+ "fields": [
+  {
+   "fieldname": "shop",
+   "fieldtype": "Link",
+   "label": "Do'kon",
+   "options": "Shop",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "turi",
+   "fieldtype": "Select",
+   "label": "Turi",
+   "options": "Izoh\nDM",
+   "default": "Izoh",
+   "read_only": 1
+  },
+  {
+   "fieldname": "tashqi_id",
+   "fieldtype": "Data",
+   "label": "Tashqi ID",
+   "reqd": 1,
+   "unique": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "ota_id",
+   "fieldtype": "Data",
+   "label": "Ota izoh ID",
+   "read_only": 1
+  },
+  {
+   "fieldname": "media_id",
+   "fieldtype": "Data",
+   "label": "Media ID",
+   "read_only": 1
+  },
+  {
+   "fieldname": "media_havola",
+   "fieldtype": "Data",
+   "label": "Media havolasi",
+   "options": "URL",
+   "read_only": 1
+  },
+  {
+   "fieldname": "post_matni",
+   "fieldtype": "Small Text",
+   "label": "Post matni",
+   "read_only": 1,
+   "description": "Izoh yozilgan post yoki reklama matni (AI shu bo'yicha tovarni topadi)"
+  },
+  {
+   "fieldname": "mijoz_id",
+   "fieldtype": "Data",
+   "label": "Mijoz ID",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "username",
+   "fieldtype": "Data",
+   "label": "Username",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "matn",
+   "fieldtype": "Small Text",
+   "label": "Matn",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "ai_javob",
+   "fieldtype": "Small Text",
+   "label": "AI javobi"
+  },
+  {
+   "fieldname": "direct_javob",
+   "fieldtype": "Small Text",
+   "label": "Direct'ga yuborilgan javob",
+   "description": "«+» yoki batafsil so'rovda izoh egasining Direct'iga boradigan to'liq javob"
+  },
+  {
+   "fieldname": "direct_id",
+   "fieldtype": "Data",
+   "label": "Direct xabar ID",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "til",
+   "fieldtype": "Data",
+   "label": "Til",
+   "read_only": 1
+  },
+  {
+   "fieldname": "holat",
+   "fieldtype": "Select",
+   "label": "Holat",
+   "options": "Yangi\nQoralama\nYuborildi\nJavobsiz\nXato",
+   "default": "Yangi",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "xato",
+   "fieldtype": "Small Text",
+   "label": "Xato"
+  },
+  {
+   "fieldname": "vaqt",
+   "fieldtype": "Datetime",
+   "label": "Vaqt",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "javob_id",
+   "fieldtype": "Data",
+   "label": "Javob ID",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "murojaat",
+   "fieldtype": "Link",
+   "label": "Murojaat",
+   "options": "Murojaat"
+  }
+ ]
+}

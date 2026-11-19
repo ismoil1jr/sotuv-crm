@@ -1,0 +1,118 @@
+{
+ "actions": [],
+ "creation": "2026-11-20 01:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "sb_bot",
+  "telegram_bot_token",
+  "telegram_bot_username",
+  "cb_bot",
+  "site_url",
+  "sb_meta",
+  "meta_app_id",
+  "meta_app_secret",
+  "cb_meta",
+  "meta_verify_token",
+  "meta_graph_version",
+  "sb_katalog",
+  "tovar_havola"
+ ],
+ "fields": [
+  {
+   "fieldname": "sb_bot",
+   "fieldtype": "Section Break",
+   "label": "Telegram bot (yangi murojaat xabari)"
+  },
+  {
+   "fieldname": "telegram_bot_token",
+   "fieldtype": "Password",
+   "label": "Bot token (@BotFather)",
+   "description": "Yangi murojaat menejerlarning Telegram'iga shu bot orqali boradi. Kimga — do'kon formasidagi «Yangi murojaat — menejerlar Telegram ID'si»."
+  },
+  {
+   "fieldname": "telegram_bot_username",
+   "fieldtype": "Data",
+   "label": "Bot username",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_bot",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "site_url",
+   "fieldtype": "Data",
+   "label": "Sayt manzili (https://...)",
+   "description": "Telegram'dagi «Murojaatni ochish» tugmasi shu manzil bilan ochiladi. Bo'sh bo'lsa — shu saytning manzili."
+  },
+  {
+   "fieldname": "sb_meta",
+   "fieldtype": "Section Break",
+   "label": "Meta (Instagram): lead-formalar va Instagram AI"
+  },
+  {
+   "fieldname": "meta_app_id",
+   "fieldtype": "Data",
+   "label": "Meta App ID"
+  },
+  {
+   "fieldname": "meta_app_secret",
+   "fieldtype": "Password",
+   "label": "Meta App Secret"
+  },
+  {
+   "fieldname": "cb_meta",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "meta_verify_token",
+   "fieldtype": "Data",
+   "label": "Webhook verify token",
+   "description": "Bo'sh bo'lsa — saqlaganda o'zi yaratiladi. Meta webhook manzili: /api/method/sotuv_crm.sotuv.meta.webhook"
+  },
+  {
+   "fieldname": "meta_graph_version",
+   "fieldtype": "Data",
+   "label": "Graph API versiyasi",
+   "default": "v23.0"
+  },
+  {
+   "fieldname": "sb_katalog",
+   "fieldtype": "Section Break",
+   "label": "Katalog (Instagram AI, murojaat kartasi)"
+  },
+  {
+   "fieldname": "tovar_havola",
+   "fieldtype": "Data",
+   "label": "Tovar sahifasi havolasi (andoza)",
+   "description": "Masalan: https://magazinlar.uz/s/{shop}/p/{item} — {shop} do'kon, {item} tovar kodi bilan almashtiriladi. Bo'sh bo'lsa — AI va murojaat kartasi havola bermaydi."
+  }
+ ],
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-11-20 01:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Sotuv",
+ "name": "Sotuv Sozlamalari",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  },
+  {
+   "role": "Marketplace Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

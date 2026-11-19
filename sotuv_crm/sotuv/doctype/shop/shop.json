@@ -1,0 +1,283 @@
+{
+ "actions": [],
+ "allow_import": 1,
+ "autoname": "field:slug",
+ "creation": "2026-10-15 14:15:03.594526",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "sb_main",
+  "shop_name",
+  "slug",
+  "status",
+  "city",
+  "murojaat_telegram_ids",
+  "cb_main",
+  "logo",
+  "phone",
+  "sb_murojaat",
+  "murojaat_kaliti",
+  "sb_meta",
+  "meta_forms",
+  "sb_meta_page",
+  "meta_page_name",
+  "meta_page_id",
+  "cb_meta",
+  "meta_holat",
+  "meta_page_token",
+  "sb_ig_ai",
+  "ig_ai_rejim",
+  "ig_ai_malumot",
+  "ig_user_id",
+  "ig_username",
+  "meta_ad_account",
+  "ig_holat",
+  "sb_team",
+  "warehouse",
+  "members"
+ ],
+ "fields": [
+  {
+   "fieldname": "sb_main",
+   "fieldtype": "Section Break",
+   "label": "Asosiy"
+  },
+  {
+   "fieldname": "shop_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Shop Name",
+   "reqd": 1
+  },
+  {
+   "description": "Do'kon ID'si: faqat kichik lotin harflari, raqam va chiziqcha. Saqlangandan keyin o'zgarmaydi.",
+   "fieldname": "slug",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Slug",
+   "reqd": 1,
+   "set_only_once": 1,
+   "unique": 1,
+   "permlevel": 1
+  },
+  {
+   "default": "Draft",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Status",
+   "options": "Draft\nActive\nSuspended",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "city",
+   "fieldtype": "Data",
+   "label": "City",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "murojaat_telegram_ids",
+   "fieldtype": "Small Text",
+   "permlevel": 1,
+   "label": "Yangi murojaat — menejerlar Telegram ID'si",
+   "description": "Har bir yangi murojaat shu ID'larga Telegram bot orqali keladi («Murojaatni ochish» tugmasi bilan; bot token — Sotuv Sozlamalari). Bir nechta bo'lsa vergul bilan"
+  },
+  {
+   "fieldname": "cb_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "logo",
+   "fieldtype": "Attach Image",
+   "label": "Logo"
+  },
+  {
+   "fieldname": "phone",
+   "fieldtype": "Data",
+   "label": "Phone",
+   "options": "Phone"
+  },
+  {
+   "fieldname": "sb_murojaat",
+   "fieldtype": "Section Break",
+   "label": "Instagram murojaatlari (SMM)",
+   "permlevel": 2,
+   "collapsible": 1,
+   "description": "Reklama lead-formasi murojaatlarni shu kalit bilan yuboradi. Har bir tovar uchun havola — tovar formasidagi «SMM havolasi» tugmasida"
+  },
+  {
+   "fieldname": "murojaat_kaliti",
+   "fieldtype": "Data",
+   "label": "Murojaat API kaliti",
+   "permlevel": 2,
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Do'kon yaratilganda o'zi beriladi (sotuv/murojaat.ensure_key)"
+  },
+  {
+   "fieldname": "sb_meta",
+   "fieldtype": "Section Break",
+   "label": "Instagram reklama formalari (Meta)",
+   "description": "Instagram/Facebook reklamasidagi har bir formaga tovarni tanlang va saqlang: shu formani to'ldirgan mijoz Sotuv paneli → Murojaatlar'ga shu tovar bo'yicha tushadi. Facebook sahifani admin ulaydi (yuqorida Instagram forma → «Meta'ga ulash»); yangi formalar o'zi har 10 daqiqada qo'shiladi."
+  },
+  {
+   "fieldname": "meta_forms",
+   "fieldtype": "Table",
+   "label": "Formalar → tovar",
+   "options": "Meta Forma",
+   "no_copy": 1,
+   "cannot_add_rows": 1
+  },
+  {
+   "fieldname": "sb_meta_page",
+   "fieldtype": "Section Break",
+   "collapsible": 0
+  },
+  {
+   "fieldname": "meta_page_name",
+   "fieldtype": "Data",
+   "label": "Ulangan Facebook sahifa",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "meta_page_id",
+   "fieldtype": "Data",
+   "label": "Sahifa ID",
+   "read_only": 1,
+   "no_copy": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "cb_meta",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "meta_holat",
+   "fieldtype": "Small Text",
+   "label": "Oxirgi holat",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Meta'dan oxirgi kelgan lid yoki xato"
+  },
+  {
+   "fieldname": "meta_page_token",
+   "fieldtype": "Password",
+   "label": "Sahifa tokeni",
+   "permlevel": 2,
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "sb_ig_ai",
+   "fieldtype": "Section Break",
+   "label": "Instagram AI"
+  },
+  {
+   "fieldname": "ig_ai_rejim",
+   "fieldtype": "Select",
+   "label": "AI rejimi",
+   "options": "O'chiq\nSinov\nYoqilgan",
+   "default": "O'chiq"
+  },
+  {
+   "fieldname": "ig_ai_malumot",
+   "fieldtype": "Small Text",
+   "label": "AI uchun ma'lumot",
+   "description": "Yetkazib berish, to'lov, ish vaqti, buyurtma qanday beriladi"
+  },
+  {
+   "fieldname": "ig_user_id",
+   "fieldtype": "Data",
+   "label": "Instagram ID",
+   "read_only": 1
+  },
+  {
+   "fieldname": "ig_username",
+   "fieldtype": "Data",
+   "label": "Instagram username",
+   "read_only": 1
+  },
+  {
+   "fieldname": "meta_ad_account",
+   "fieldtype": "Data",
+   "label": "Reklama kabineti (act_…)"
+  },
+  {
+   "fieldname": "ig_holat",
+   "fieldtype": "Small Text",
+   "label": "Instagram AI holati",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Instagram izoh va Direct tekshiruvidagi oxirgi xato yoki ogohlantirish"
+  },
+  {
+   "fieldname": "sb_team",
+   "fieldtype": "Section Break",
+   "label": "Ombor va a'zolar",
+   "permlevel": 1
+  },
+  {
+   "description": "Do'kon yaratilganda avtomatik ochiladi",
+   "fieldname": "warehouse",
+   "fieldtype": "Link",
+   "label": "Warehouse",
+   "options": "Warehouse",
+   "read_only": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "members",
+   "fieldtype": "Table",
+   "label": "Members",
+   "options": "Shop Member",
+   "permlevel": 1,
+   "description": "Ega / Menejer / Xodim — do'kon sozlamalari va Sotuv paneli; Sotuv menejer — Sotuv paneli; Nazoratchi — faqat Sotuv nazorati. Kuryer / Upakovkachi — eski ma'lumot (CRM'da ruxsat bermaydi)"
+  }
+ ],
+ "grid_page_length": 50,
+ "image_field": "logo",
+ "links": [],
+ "modified": "2026-11-20 01:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Sotuv",
+ "name": "Shop",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "write": 1,
+   "role": "System Manager"
+  },
+  {
+   "permlevel": 2,
+   "read": 1,
+   "write": 1,
+   "role": "System Manager"
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "search_fields": "shop_name",
+ "show_title_field_in_link": 1,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "shop_name",
+ "track_changes": 1
+}
