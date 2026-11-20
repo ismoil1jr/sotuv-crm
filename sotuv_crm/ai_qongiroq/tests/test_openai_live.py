@@ -32,6 +32,17 @@ class FakeHttp:
 
 
 class TestCreate(unittest.TestCase):
+	def test_no_credits_explains_billing_in_uzbek(self):
+		# Kalit to'g'ri, lekin hisobda pul yo'q: 429 insufficient_quota — foydalanuvchi nima qilishini bilsin
+		body = {"error": {"code": "insufficient_quota", "type": "insufficient_quota",
+		                  "message": "You have no credits remaining. Add credits to continue using the API."}}
+		with self.assertRaises(openai_live.OpenAIError) as cm:
+			openai_live.create_session("sk-1", {}, http=FakeHttp(Resp(429, body)))
+		msg = str(cm.exception)
+		self.assertIn("hisobida pul yo‘q", msg)
+		self.assertIn("platform.openai.com/settings/organization/billing", msg)
+		self.assertFalse(cm.exception.maybe_placed)
+
 	def test_201_returns_session_id_and_sends_bearer(self):
 		http = FakeHttp(Resp(201, {"session": {"id": "live_123"}, "transport": {"type": "sip"}}))
 		self.assertEqual(openai_live.create("sk-1", {"a": 1}, http=http), "live_123")

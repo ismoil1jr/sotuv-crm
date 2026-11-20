@@ -25,6 +25,8 @@
   "store",
   "qoshimcha_korsatma",
   "section_sip",
+  "twilio_account_sid",
+  "twilio_auth_token",
   "sip_host",
   "sip_port",
   "chiquvchi_raqam",
@@ -166,6 +168,18 @@
    "label": "Twilio SIP trunk"
   },
   {
+   "fieldname": "twilio_account_sid",
+   "fieldtype": "Data",
+   "label": "Twilio Account SID",
+   "description": "Twilio Console → Account Info (AC…). «Twilio’ni avtomatik sozlash» SIP maydonlarini o‘zi to‘ldiradi"
+  },
+  {
+   "fieldname": "twilio_auth_token",
+   "fieldtype": "Password",
+   "label": "Twilio Auth Token",
+   "length": 500
+  },
+  {
    "fieldname": "sip_host",
    "fieldtype": "Data",
    "label": "Termination SIP URI",
@@ -235,7 +249,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-20 15:00:00.000000",
+ "modified": "2026-11-20 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "AI Qongiroq",
  "name": "AI Qongiroq Sozlamalari",

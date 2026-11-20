@@ -258,8 +258,8 @@ def brauzer_boshlash(sdp, murojaat=None, ism=None, shop=None):
 # ---------- Sozlash paneli ----------
 
 OCHIQ = ("yoqilgan", "rejim", "sinov_raqamlar", "avto_qongiroq", "maks_daqiqa", "live_model", "ovoz", "backend_model",
-         "store", "qoshimcha_korsatma", "sip_host", "sip_port", "sip_login", "chiquvchi_raqam")
-YASHIRIN = ("openai_api_kalit", "sip_parol")
+         "store", "qoshimcha_korsatma", "sip_host", "sip_port", "sip_login", "chiquvchi_raqam", "twilio_account_sid")
+YASHIRIN = ("openai_api_kalit", "sip_parol", "twilio_auth_token")
 
 
 def _only_admin():
@@ -306,3 +306,32 @@ def kalitni_tekshir():
 		return {"ok": False, "xabar": _("OpenAI API kalit kiritilmagan")}
 	ok, xabar = openai_live.check_key(c["openai_api_kalit"], c.get("live_model") or korsatma.DEFAULT_LIVE)
 	return {"ok": ok, "xabar": xabar}
+
+
+@frappe.whitelist(methods=["POST"])
+def twilio_sozlash(account_sid=None, auth_token=None, raqam_sotib_ol=0):
+	"""«⚡ Twilio’ni avtomatik sozlash»: Account SID + Auth Token bilan SIP trunk, login-parol, O'zbekistonga ruxsat va
+	chiquvchi raqamni Twilio'da o'zi sozlaydi va SIP maydonlarini to'ldiradi. Bo'sh token — saqlangani ishlatiladi.
+	Raqam yo'q bo'lsa {"ok": False, "raqam_kerak": True} — sahifa AQSh raqamini sotib olishni so'raydi (raqam_sotib_ol=1)."""
+	_check()
+	_only_admin()
+	from sotuv_crm.ai_qongiroq import twilio_sozla
+
+	doc = frappe.get_single(ishchi.SETTINGS)
+	sid = (account_sid or "").strip() or doc.twilio_account_sid
+	token = (auth_token or "").strip() or doc.get_password("twilio_auth_token", raise_exception=False)
+	if not (sid and token):
+		frappe.throw(_("Twilio Account SID va Auth Token kiriting (Twilio Console → Account Info)"), title=_("Twilio"))
+	doc.twilio_account_sid = sid
+	doc.twilio_auth_token = token
+	doc.save()
+	frappe.db.commit()  # Twilio'da nimadir yaratilgan bo'lishi mumkin — kalitlar keyingi urinish uchun saqlanib qolsin
+	try:
+		r = twilio_sozla.sozla(sid, token, afzal_raqam=doc.chiquvchi_raqam, sotib_ol=bool(cint(raqam_sotib_ol)))
+	except twilio_sozla.TwilioError as e:
+		return {"ok": False, "xabar": str(e), "raqam_kerak": e.raqam_kerak}
+	for k in ("sip_host", "sip_port", "sip_login", "sip_parol", "chiquvchi_raqam"):
+		doc.set(k, r[k])
+	doc.save()
+	return {"ok": True, "sip_host": r["sip_host"], "chiquvchi_raqam": r["chiquvchi_raqam"],
+	        "qadamlar": r.get("qadamlar") or [], "ogohlantirishlar": r.get("ogohlantirishlar") or []}

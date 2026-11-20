@@ -574,7 +574,16 @@ class AIQongiroqAgent {
 				{ fieldname: "backend_model", fieldtype: "Data", label: __("Backend model (asboblar)"), default: s.backend_model || "gpt-6-luna" },
 				{ fieldname: "store", fieldtype: "Check", label: __("Yozuvni OpenAI’da ham saqlash"), default: s.store },
 				{ fieldname: "qoshimcha_korsatma", fieldtype: "Small Text", label: __("AI uchun qo‘shimcha ko‘rsatma"), default: s.qoshimcha_korsatma },
-				{ fieldtype: "Section Break", label: __("2. Twilio SIP trunk — haqiqiy telefon qo‘ng‘irog‘i uchun"), collapsible: 1, collapsible_depends_on: "eval:0" },
+				{ fieldtype: "Section Break", label: __("2. Twilio — haqiqiy telefon qo‘ng‘irog‘i uchun"),
+					description: __("Kerak: Upgrade qilingan Twilio akkaunt. Account SID va Auth Token’ni kiriting — SIP trunk, login-parol, O‘zbekistonga ruxsat va raqamni «⚡ Twilio’ni avtomatik sozlash» o‘zi qiladi.") },
+				{ fieldname: "twilio_account_sid", fieldtype: "Data", label: __("Twilio Account SID"), default: s.twilio_account_sid,
+					description: __("Twilio Console → Account Info → Account SID (AC…)") },
+				{ fieldtype: "Column Break" },
+				{ fieldname: "twilio_auth_token", fieldtype: "Password", label: __("Twilio Auth Token"), length: 500,
+					description: s.twilio_auth_token_bor ? __("✓ Token saqlangan") : __("Twilio Console → Account Info → Auth Token") },
+				{ fieldname: "twilio_btn", fieldtype: "Button", label: __("⚡ Twilio’ni avtomatik sozlash"),
+					click: () => this.twilio_setup(d, save) },
+				{ fieldtype: "Section Break", label: __("SIP trunk (avtomatik sozlash o‘zi to‘ldiradi)"), collapsible: 1, collapsible_depends_on: "eval:0" },
 				{ fieldname: "sip_host", fieldtype: "Data", label: __("Termination SIP URI"), default: s.sip_host,
 					description: __("Twilio → Elastic SIP Trunking → Termination, masalan pandoo.pstn.twilio.com (Secure Trunking yoqilgan)") },
 				{ fieldname: "sip_port", fieldtype: "Int", label: __("Port"), default: s.sip_port || 5061 },
@@ -612,9 +621,36 @@ class AIQongiroqAgent {
 		});
 		// Brauzer parol menejeri bu maydonlarga sayt login/parolini (Administrator + parol) o'zi yozib qo'ymasin:
 		// Chrome parol maydonlarida autocomplete="off"ni e'tiborsiz qoldiradi, "new-password"ni esa hurmat qiladi
-		for (const f of ["openai_api_kalit", "sip_parol"]) d.fields_dict[f].$input.attr("autocomplete", "new-password");
+		for (const f of ["openai_api_kalit", "sip_parol", "twilio_auth_token"]) d.fields_dict[f].$input.attr("autocomplete", "new-password");
 		d.fields_dict.sip_login.$input.attr("autocomplete", "off");
 		d.show();
+	}
+
+	async twilio_setup(d, save, buy = 0) {
+		const v = d.get_values(true);
+		await save(v); // dialogdagi boshqa o'zgarishlar ham yo'qolmasin (token bo'sh bo'lsa — saqlangani qoladi)
+		const r = (await frappe.call({
+			method: AIQ_API + "twilio_sozlash",
+			args: { account_sid: v.twilio_account_sid, auth_token: v.twilio_auth_token, raqam_sotib_ol: buy },
+			freeze: true, freeze_message: __("Twilio sozlanmoqda…"),
+		})).message;
+		if (!r.ok && r.raqam_kerak) {
+			return frappe.confirm(
+				__("{0}<br><br>AQSh raqamini hozir sotib olaymi? Narxi ~$1.15/oy, Twilio balansingizdan yechiladi.", [aiq_esc(r.xabar)]),
+				() => this.twilio_setup(d, save, 1));
+		}
+		if (!r.ok) {
+			return frappe.msgprint({ title: __("❌ Twilio sozlanmadi"), message: aiq_esc(r.xabar), indicator: "red" });
+		}
+		d.hide();
+		const li = (xs) => xs.map((x) => `<li>${aiq_esc(x)}</li>`).join("");
+		frappe.msgprint({
+			title: __("✅ Twilio sozlandi"), indicator: "green",
+			message: `<ul>${li(r.qadamlar)}</ul>`
+				+ (r.ogohlantirishlar.length ? `<p class="text-warning"><b>${__("Diqqat")}:</b></p><ul>${li(r.ogohlantirishlar)}</ul>` : "")
+				+ `<p>${__("Endi «3. Rejim»da «Sinov raqamlari»ga o‘z raqamingizni yozing va «📞 Qo‘ng‘iroq qilish»ni bosing.")}</p>`,
+		});
+		this.load_list();
 	}
 
 	// ---------- jonli eshitish ----------

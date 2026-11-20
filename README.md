@@ -32,16 +32,20 @@ Menyu: **Sotuv → Qo‘ng‘iroq AI agent**.
 
 ### 2-qadam: haqiqiy telefon qo‘ng‘irog‘i (Twilio)
 
-1. Twilio akkauntini **upgrade** qiling (trial SIP trunk ishlata olmaydi), AQSh raqami oling (~$1.15/oy) —
-   Twilio’da +998 raqam yo‘q.
-2. Voice → Settings → **Geo permissions** → Uzbekistan’ni yoqing.
-3. Elastic SIP Trunking → Trunk yarating:
-   - **Secure Trunking: ENABLED** (TLS + SRTP — OpenAI talabi);
-   - Termination → URI (masalan `pandoo.pstn.twilio.com`) va **Credential List** (login + parol);
-   - raqamni trunk’ga biriktiring.
-4. **⚙ Sozlash** → Twilio bo‘limi: Termination URI, login, parol, chiquvchi raqam (`+1…`).
-5. «Telefon qo‘ng‘iroqlari yoqilgan» ✓, rejim **Sinov**, «Sinov raqamlari»ga o‘z raqamingiz → **📞 Qo‘ng‘iroq qilish**.
-6. Ishonch hosil bo‘lgach — rejim **Ishchi**, xohlasangiz «Yangi murojaatga avtomatik qo‘ng‘iroq».
+1. twilio.com’da ro‘yxatdan o‘ting va akkauntni **Upgrade** qiling (karta, kamida $20). Trial akkaunt faqat
+   tasdiqlangan raqamlarga qo‘ng‘iroq qiladi, SIP trunk esa unda ishlamasligi mumkin.
+   Ro‘yxatdan o‘tishda SMS kelmasa — «Receive code via voice call» yoki boshqa operator raqami.
+2. Twilio Console → **Account Info**: Account SID (AC…) va Auth Token’ni nusxalang.
+3. Sahifada **⚙ Sozlash** → «2. Twilio» → SID va Token → **⚡ Twilio’ni avtomatik sozlash**. Tugma o‘zi:
+   - O‘zbekistonga qo‘ng‘iroq ruxsatini yoqadi (Geo permissions);
+   - SIP login-parol ro‘yxatini va **Secure** (TLS + SRTP) SIP trunk’ni yaratadi va ularni bog‘laydi;
+   - akkauntdagi raqamni chiquvchi raqam qiladi; raqam yo‘q bo‘lsa, so‘rab, AQSh raqamini sotib oladi (~$1.15/oy);
+   - SIP maydonlarini to‘ldiradi. Qayta bosish xavfsiz: mavjud trunk qayta ishlatiladi, faqat parol yangilanadi.
+4. «Telefon qo‘ng‘iroqlari yoqilgan» ✓, rejim **Sinov**, «Sinov raqamlari»ga o‘z raqamingiz → **📞 Qo‘ng‘iroq qilish**.
+5. Ishonch hosil bo‘lgach — rejim **Ishchi**, xohlasangiz «Yangi murojaatga avtomatik qo‘ng‘iroq».
+
+> Hali haqiqiy akkauntda sinalmagan: Twilio OpenAI’ning `sips:` (TLS) chaqiruvini qabul qilishi. Twilio hujjatida
+> chiquvchi TLS uchun `sips:` sxemasi aniq yozilmagan; muammo bo‘lsa — trunk’ning Termination loglarini ko‘ring.
 
 ### Narx (2026-11)
 

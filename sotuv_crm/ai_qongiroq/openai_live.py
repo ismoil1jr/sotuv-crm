@@ -70,6 +70,21 @@ def _message(r):
 		return (r.text or "")[:300]
 
 
+BILLING = "https://platform.openai.com/settings/organization/billing"
+
+
+def _xato(r):
+	"""Foydalanuvchiga ko'rinadigan xato matni; hisobda pul tugagan bo'lsa — nima qilish kerakligi ham."""
+	text = f"OpenAI xatosi ({r.status_code}): {_message(r)}"
+	try:
+		code = ((r.json() or {}).get("error") or {}).get("code")
+	except (ValueError, AttributeError):
+		code = None
+	if code == "insufficient_quota":
+		text += f" — kalit to‘g‘ri, lekin OpenAI hisobida pul yo‘q: {BILLING} → «Add credits» ($5 yetadi)"
+	return text
+
+
 def create(api_key, payload, http=http, timeout=(10, 60)):
 	"""Qo'ng'iroqni boshlaydi. Qaytaradi: session id. Xato — OpenAIError (maybe_placed bilan)."""
 	return create_session(api_key, payload, http=http, timeout=timeout)[0]
@@ -87,7 +102,7 @@ def create_session(api_key, payload, http=http, timeout=(10, 60)):
 		placed = any(w in str(e).lower() for w in ABORTED)
 		raise OpenAIError(f"OpenAI'ga ulanib bo'lmadi: {e.__class__.__name__}", maybe_placed=placed) from e
 	if r.status_code // 100 != 2:
-		raise OpenAIError(f"OpenAI xatosi ({r.status_code}): {_message(r)}", status=r.status_code)
+		raise OpenAIError(_xato(r), status=r.status_code)
 	try:
 		body = r.json()
 		return body["session"]["id"], (body.get("transport") or {}).get("sdp")

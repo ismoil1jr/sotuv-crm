@@ -8,7 +8,7 @@ import frappe
 from frappe.tests import UnitTestCase
 from frappe.utils import add_to_date, now_datetime
 
-from sotuv_crm.ai_qongiroq import api, avto, ishchi
+from sotuv_crm.ai_qongiroq import api, avto, ishchi, twilio_sozla
 from sotuv_crm.sotuv import murojaat as m
 
 DT = "AI Qongiroq"
@@ -157,6 +157,53 @@ class TestTuzatishlar(Base):
 		df = frappe.get_meta("Murojaat").get_field("shop")
 		self.assertFalse(df.read_only)
 		self.assertIn("__islocal", df.read_only_depends_on or "")
+
+
+SID = "AC" + "0" * 32
+NATIJA = {"sip_host": "aiq-00000000.pstn.twilio.com", "sip_port": 5061, "sip_login": "aiqongiroq",
+          "sip_parol": "Parol-Aa1-xyz123", "chiquvchi_raqam": "+14155550100", "trunk_sid": "TK1",
+          "qadamlar": ["Trunk yaratildi"], "ogohlantirishlar": []}
+
+
+class TestTwilioSozlash(Base):
+	def run_setup(self, result=None, error=None, **kw):
+		with mock.patch.object(twilio_sozla, "sozla", side_effect=error, return_value=result) as m:
+			return api.twilio_sozlash(**kw), m
+
+	def test_fills_sip_settings_and_keeps_password_secret(self):
+		r, m = self.run_setup(dict(NATIJA), account_sid=SID, auth_token="tok-1")
+		self.assertTrue(r["ok"])
+		self.assertNotIn("sip_parol", r)
+		self.assertEqual(r["chiquvchi_raqam"], "+14155550100")
+		c = ishchi.cfg()
+		self.assertEqual((c["sip_host"], c["sip_port"], c["sip_login"], c["sip_parol"], c["chiquvchi_raqam"]),
+		                 ("aiq-00000000.pstn.twilio.com", 5061, "aiqongiroq", "Parol-Aa1-xyz123", "+14155550100"))
+		self.assertEqual((c["twilio_account_sid"], c["twilio_auth_token"]), (SID, "tok-1"))
+		self.assertEqual(m.call_args.args[:2], (SID, "tok-1"))
+
+	def test_blank_token_reuses_saved_one(self):
+		self.run_setup(dict(NATIJA), account_sid=SID, auth_token="tok-1")
+		_, m = self.run_setup(dict(NATIJA), account_sid="", auth_token="")
+		self.assertEqual(m.call_args.args[:2], (SID, "tok-1"))
+
+	def test_without_credentials_explains(self):
+		with self.assertRaises(frappe.ValidationError):
+			api.twilio_sozlash(account_sid="", auth_token="")
+
+	def test_needs_number_flag_and_nothing_changed(self):
+		self.settings(sip_host="")
+		r, _ = self.run_setup(error=twilio_sozla.TwilioError("Raqam yo‘q", raqam_kerak=True), account_sid=SID, auth_token="t")
+		self.assertEqual((r["ok"], r["raqam_kerak"]), (False, True))
+		self.assertFalse(ishchi.cfg()["sip_host"])
+
+	def test_buy_flag_is_passed(self):
+		_, m = self.run_setup(dict(NATIJA), account_sid=SID, auth_token="t", raqam_sotib_ol=1)
+		self.assertTrue(m.call_args.kwargs["sotib_ol"])
+
+	def test_only_admin(self):
+		frappe.set_user("Guest")
+		with self.assertRaises(frappe.PermissionError):
+			api.twilio_sozlash(account_sid=SID, auth_token="t")
 
 
 class TestAvto(Base):
