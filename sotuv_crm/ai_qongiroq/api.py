@@ -128,10 +128,11 @@ def boshlash(murojaat=None, telefon=None, ism=None, shop=None, simulyatsiya=0):
 	if not telefon and sim:
 		telefon = SIM_PHONE
 	normal = qoidalar.raqam(telefon)
+	# Simulyatsiyada faqat raqam tekshiriladi (qo'lda xato yozilgan raqam, masalan +999…, ham qabul qilinmasin)
+	reasons = qoidalar.sabablar(ishchi.cfg(), normal, now_datetime().time(), ishchi.faol_soni(), simulyatsiya=sim)
+	if reasons:
+		frappe.throw("<br>".join(frappe.utils.escape_html(r) for r in reasons), title=_("Qo‘ng‘iroq qilib bo‘lmaydi"))
 	if not sim:
-		reasons = qoidalar.sabablar(ishchi.cfg(), normal, now_datetime().time(), ishchi.faol_soni())
-		if reasons:
-			frappe.throw("<br>".join(frappe.utils.escape_html(r) for r in reasons), title=_("Qo‘ng‘iroq qilib bo‘lmaydi"))
 		if frappe.db.exists(DT, {"normal_telefon": normal, "holat": ["in", ishchi.FAOL], "simulyatsiya": 0}):
 			frappe.throw(_("Bu raqamga hozir AI qo‘ng‘iroq qilyapti"))
 	doc = frappe.get_doc({

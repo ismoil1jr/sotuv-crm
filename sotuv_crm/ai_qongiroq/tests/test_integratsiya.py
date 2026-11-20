@@ -136,6 +136,29 @@ class TestQoidalar(Base):
 		self.assertEqual(ishchi.cfg()["openai_api_kalit"], "sk-test-1")
 
 
+class TestTuzatishlar(Base):
+	"""Foydalanuvchi topgan xatolar (2026-11-20)."""
+
+	def test_long_openai_key_is_saved_whole(self):
+		# OpenAI loyiha kalitlari (sk-proj-…) ~164 belgi — maydon 140 da kesib, kalit «Incorrect API key» berardi
+		for f in ("openai_api_kalit", "sip_parol"):
+			self.assertGreaterEqual(frappe.get_meta(ishchi.SETTINGS).get_field(f).length or 0, 300, f)
+		key = "sk-proj-" + "A1b2" * 40
+		api.sozlamalarni_saqlash({"openai_api_kalit": key})
+		self.assertEqual(ishchi.cfg()["openai_api_kalit"], key)
+
+	def test_simulation_rejects_mistyped_phone(self):
+		# «+9998011026» (998 o'rniga 999) simulyatsiyada ham qabul qilinmasin
+		with self.assertRaises(frappe.ValidationError):
+			api.boshlash(telefon="+9998011026", shop=self.shop, simulyatsiya=1)
+
+	def test_murojaat_shop_can_be_chosen_on_new_form(self):
+		# read_only + reqd bo'sh maydon yangi formada yashirin edi — «Do'kon is required», saqlab bo'lmasdi
+		df = frappe.get_meta("Murojaat").get_field("shop")
+		self.assertFalse(df.read_only)
+		self.assertIn("__islocal", df.read_only_depends_on or "")
+
+
 class TestAvto(Base):
 	def test_new_lead_gets_one_automatic_call(self):
 		self.settings(yoqilgan=1, avto_qongiroq=1, rejim="Ishchi", ish_vaqti_boshi="00:00:00", ish_vaqti_oxiri="23:59:59",

@@ -121,7 +121,8 @@
    "fieldname": "openai_api_kalit",
    "fieldtype": "Password",
    "label": "OpenAI API kalit",
-   "description": "platform.openai.com → API keys"
+   "description": "platform.openai.com → API keys",
+   "length": 500
   },
   {
    "fieldname": "live_model",
@@ -195,7 +196,8 @@
   {
    "fieldname": "sip_parol",
    "fieldtype": "Password",
-   "label": "SIP parol"
+   "label": "SIP parol",
+   "length": 500
   },
   {
    "fieldname": "section_narx",
@@ -233,7 +235,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-20 02:00:00.000000",
+ "modified": "2026-11-20 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "AI Qongiroq",
  "name": "AI Qongiroq Sozlamalari",

@@ -564,7 +564,8 @@ class AIQongiroqAgent {
 			size: "large",
 			fields: [
 				{ fieldtype: "Section Break", label: __("1. OpenAI — brauzer sinovi uchun shuning o‘zi yetarli") },
-				{ fieldname: "openai_api_kalit", fieldtype: "Password", label: __("OpenAI API kalit"),
+				// length: OpenAI loyiha kalitlari (sk-proj-…) ~164 belgi — standart 140 kesib qo'yardi
+				{ fieldname: "openai_api_kalit", fieldtype: "Password", label: __("OpenAI API kalit"), length: 500,
 					description: s.openai_api_kalit_bor ? __("✓ Kalit saqlangan. O‘zgartirish uchun yangisini kiriting, aks holda bo‘sh qoldiring.")
 						: __("platform.openai.com → API keys → Create new secret key (sk-…)") },
 				{ fieldname: "live_model", fieldtype: "Data", label: __("Ovozli model"), default: s.live_model || "gpt-live-1" },
@@ -581,7 +582,7 @@ class AIQongiroqAgent {
 					description: __("Twilio’dagi raqam: +14155550100") },
 				{ fieldtype: "Column Break" },
 				{ fieldname: "sip_login", fieldtype: "Data", label: __("SIP login"), default: s.sip_login },
-				{ fieldname: "sip_parol", fieldtype: "Password", label: __("SIP parol"),
+				{ fieldname: "sip_parol", fieldtype: "Password", label: __("SIP parol"), length: 500,
 					description: s.sip_parol_bor ? __("✓ Parol saqlangan") : "" },
 				{ fieldtype: "Section Break", label: __("3. Rejim") },
 				{ fieldname: "yoqilgan", fieldtype: "Check", label: __("Telefon qo‘ng‘iroqlari yoqilgan"), default: s.yoqilgan },
@@ -609,6 +610,10 @@ class AIQongiroqAgent {
 				this.load_list();
 			},
 		});
+		// Brauzer parol menejeri bu maydonlarga sayt login/parolini (Administrator + parol) o'zi yozib qo'ymasin:
+		// Chrome parol maydonlarida autocomplete="off"ni e'tiborsiz qoldiradi, "new-password"ni esa hurmat qiladi
+		for (const f of ["openai_api_kalit", "sip_parol"]) d.fields_dict[f].$input.attr("autocomplete", "new-password");
+		d.fields_dict.sip_login.$input.attr("autocomplete", "off");
 		d.show();
 	}
 

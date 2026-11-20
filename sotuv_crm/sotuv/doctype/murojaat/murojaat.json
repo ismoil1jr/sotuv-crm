@@ -8,7 +8,7 @@
  "name": "Murojaat",
  "owner": "Administrator",
  "modified_by": "Administrator",
- "modified": "2026-11-20 01:00:00.000000",
+ "modified": "2026-11-20 15:00:00.000000",
  "links": [],
  "states": [],
  "row_format": "Dynamic",
@@ -133,10 +133,10 @@
    "fieldtype": "Link",
    "label": "Do'kon",
    "options": "Shop",
-   "read_only": 1,
    "reqd": 1,
    "search_index": 1,
-   "in_standard_filter": 1
+   "in_standard_filter": 1,
+   "read_only_depends_on": "eval:!doc.__islocal"
   },
   {
    "fieldname": "sb_ish",
