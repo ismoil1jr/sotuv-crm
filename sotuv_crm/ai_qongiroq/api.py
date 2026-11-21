@@ -9,7 +9,7 @@ import json
 
 import frappe
 from frappe import _
-from frappe.utils import cint, now_datetime, nowdate
+from frappe.utils import cint, get_datetime, now_datetime, nowdate
 
 from sotuv_crm.ai_qongiroq import ishchi, korsatma, qoidalar
 
@@ -17,7 +17,7 @@ DT = ishchi.DT
 ROLES = {"System Manager", "Marketplace Manager", "Shop Sales Manager"}
 ADMIN_ROLES = {"System Manager", "Marketplace Manager"}
 LIST_FIELDS = ["name", "holat", "natija", "mijoz_ismi", "telefon", "murojaat", "shop", "boshlandi", "davomiyligi",
-               "simulyatsiya", "avto", "brauzer", "tasdiqlandi", "manzil_tasdiqlandi", "tovar_nomi", "soni", "narx", "creation"]
+               "simulyatsiya", "avto", "brauzer", "provayder", "tasdiqlandi", "manzil_tasdiqlandi", "tovar_nomi", "soni", "narx", "creation"]
 VIEWS = ("jonli", "tasdiq", "bugun", "hammasi")
 SIM_PHONE = "998900000000"
 
@@ -55,6 +55,7 @@ def holat():
 		"avto": cint(c.get("avto_qongiroq")),
 		"kamchiliklar": korsatma.kamchiliklar(c),
 		"brauzer_kamchiliklar": qoidalar.brauzer_sabablar(c),
+		"gemini_kamchiliklar": qoidalar.gemini_sabablar(c),
 		"navbat": ishchi.queue_name(),
 		"admin": _is_admin(),
 		"sonlar": counts,
@@ -149,6 +150,12 @@ def toxtatish(name):
 	_check()
 	doc = frappe.get_doc(DT, name)
 	doc.check_permission("write")
+	if doc.provayder == "Gemini" and cint(doc.brauzer):
+		# Gemini sinovida fon ishchisi yo'q: server o'zi yakunlaydi, sinov brauzeri «tugadi» hodisasidan uziladi
+		doc = _gemini(name, faol=False)  # qator qulfi bilan qayta o'qiladi (brauzer shu payt yozayotgan bo'lishi mumkin)
+		if doc.holat in ishchi.FAOL:
+			_gemini_yakunla(doc, sabab="Admin to‘xtatdi")
+		return {"ok": True}
 	frappe.cache.set_value(ishchi.STOP_KEY.format(name), 1, expires_in_sec=900)
 	return {"ok": True}
 
@@ -230,14 +237,8 @@ def murojaat_qongiroqlari(murojaat):
 # ---------- Brauzer sinovi (WebRTC, mikrofon) ----------
 
 
-@frappe.whitelist(methods=["POST"])
-def brauzer_boshlash(sdp, murojaat=None, ism=None, shop=None):
-	"""Admin mikrofon orqali mijoz o'rnida gaplashadi: Twilio kerak emas, faqat OpenAI kalit.
-	Brauzer SDP offer yuboradi -> OpenAI javob SDP -> brauzer ulanadi; suhbatni server sideband orqali kuzatadi
-	(transkript, asboblar, yozuv — haqiqiy qo'ng'iroqdagidek). Murojaatga yozilmaydi."""
-	_check()
-	if not sdp or not str(sdp).strip():
-		frappe.throw(_("SDP offer yo‘q"))
+def _sinov_hujjati(murojaat=None, ism=None, shop=None, **extra):
+	"""Brauzer sinovi uchun AI Qongiroq: murojaat tanlansa — mijoz, tovar va do'kon undan."""
 	tovar = tovar_nomi = telefon = None
 	if murojaat:
 		lead = frappe.get_doc("Murojaat", murojaat)
@@ -246,20 +247,216 @@ def brauzer_boshlash(sdp, murojaat=None, ism=None, shop=None):
 	else:
 		own = _user_shop()
 		shop = (shop if _is_admin() else None) or own
-	doc = frappe.get_doc({
+	return frappe.get_doc({
 		"doctype": DT, "holat": "Navbatda", "murojaat": murojaat, "shop": shop, "mijoz_ismi": ism or _("Brauzer sinovi"),
-		"telefon": telefon, "tovar": tovar, "tovar_nomi": tovar_nomi, "boshlagan": frappe.session.user, "brauzer": 1,
+		"telefon": telefon, "tovar": tovar, "tovar_nomi": tovar_nomi, "boshlagan": frappe.session.user, "brauzer": 1, **extra,
 	}).insert(ignore_permissions=True)
+
+
+@frappe.whitelist(methods=["POST"])
+def brauzer_boshlash(sdp, murojaat=None, ism=None, shop=None):
+	"""Admin mikrofon orqali mijoz o'rnida gaplashadi: Twilio kerak emas, faqat OpenAI kalit.
+	Brauzer SDP offer yuboradi -> OpenAI javob SDP -> brauzer ulanadi; suhbatni server sideband orqali kuzatadi
+	(transkript, asboblar, yozuv — haqiqiy qo'ng'iroqdagidek). Murojaatga yozilmaydi."""
+	_check()
+	if not sdp or not str(sdp).strip():
+		frappe.throw(_("SDP offer yo‘q"))
+	doc = _sinov_hujjati(murojaat, ism, shop)
 	answer = ishchi.brauzer_sessiya(doc, sdp)
 	ishchi.enqueue(doc.name)
 	return {"name": doc.name, "sdp": answer}
 
 
+# ---------- Gemini bilan brauzer sinovi ----------
+# Gemini Live'da sideband yo'q: brauzer Gemini'ga o'zi ulanadi (WebSocket, bir martalik token bilan — API kalit
+# brauzerga chiqmaydi, ko'rsatma va asboblar tokenga qulflanadi). Asboblar, transkript, natija va yozuv shu
+# endpointlar orqali serverda saqlanadi va sahifaga OpenAI sinovidagi realtime hodisalar bilan chiqadi.
+
+
+@frappe.whitelist(methods=["POST"])
+def gemini_boshlash(murojaat=None, ism=None, shop=None):
+	_check()
+	from sotuv_crm.ai_qongiroq import gemini_live
+	from sotuv_crm.ai_qongiroq.jarayon import VAQT_TUGADI
+
+	c = ishchi.cfg()
+	reasons = qoidalar.gemini_sabablar(c)
+	if reasons:
+		frappe.throw("<br>".join(reasons), title=_("Sinovni boshlab bo‘lmaydi"))
+	doc = _sinov_hujjati(murojaat, ism, shop, provayder="Gemini")
+	ctx = ishchi.kontekst(doc, c)
+	setup = gemini_live.setup(c, ctx)
+	try:
+		token = gemini_live.token(c["gemini_api_kalit"], setup)
+	except gemini_live.GeminiError as e:
+		ishchi._fail(doc.name, "Xato", str(e))
+		frappe.throw(frappe.utils.escape_html(str(e)), title=_("Gemini sessiyasi ochilmadi"))
+	frappe.db.set_value(DT, doc.name, "boshlandi", now_datetime(), update_modified=False)
+	return {"name": doc.name, "token": token, "url": gemini_live.WS_URL, "setup": gemini_live.mijoz_setup(setup),
+	        "salom": korsatma.salom(ctx), "maks_soniya": (cint(c.get("maks_daqiqa")) or 8) * 60,
+	        "vaqt_tugadi": VAQT_TUGADI}
+
+
+class _Store(ishchi.FrappeStore):
+	"""Gemini endpointlari uchun: so'rov o'rtasida commit qilinmaydi (qator qulfi so'rov oxirigacha turadi),
+	realtime hodisalar commit'dan keyin ketadi."""
+
+	def set(self, **fields):
+		frappe.db.set_value(DT, self.name, fields, update_modified=False)
+		if "holat" in fields or "natija" in fields:
+			ishchi.list_update(self.name)
+
+	def publish(self, event, data):
+		frappe.publish_realtime(event, {"name": self.name, **data}, doctype=DT, docname=self.name, after_commit=True)
+
+
+def _gemini(name, faol=True):
+	"""Brauzer transkript, asbob va yakunni parallel yuborishi mumkin — hammasi bitta qatorni yozadi. Yangi tranzaksiya
+	ochib (eski snapshot qolmasin) qatorni qulflaymiz: so'rovlar navbat bilan o'tadi va MariaDB «Record has changed
+	since last read» (1020) bermaydi."""
+	_check()
+	frappe.db.commit()
+	frappe.db.sql(f"select name from `tab{DT}` where name=%s for update", name)
+	doc = frappe.get_doc(DT, name)
+	doc.check_permission("write")
+	if not (cint(doc.brauzer) and doc.provayder == "Gemini"):
+		frappe.throw(_("Bu Gemini sinovi emas"))
+	if faol and doc.holat not in ishchi.FAOL:
+		frappe.throw(_("Sinov allaqachon tugagan"))
+	return doc
+
+
+def _ms(doc):
+	start = doc.javob_berdi or doc.boshlandi
+	return int((now_datetime() - get_datetime(start)).total_seconds() * 1000) if start else None
+
+
+@frappe.whitelist(methods=["POST"])
+def gemini_ulandi(name):
+	"""Brauzer Gemini'ga ulandi (setupComplete) — suhbat boshlandi."""
+	doc = _gemini(name)
+	if not doc.javob_berdi:
+		store = _Store(name)
+		store.set(holat="Gaplashmoqda", javob_berdi=now_datetime())
+		store.publish("ai_qongiroq_holat", {"holat": "Gaplashmoqda", "javob_berdi": str(now_datetime())})
+	return {"ok": True}
+
+
+@frappe.whitelist(methods=["POST"])
+def gemini_gaplar(name, bolaklar):
+	"""Transkript bo'laklari [{kim: ai|mijoz, matn, ms}] — brauzer har ~1 soniyada yig'ib yuboradi."""
+	from sotuv_crm.ai_qongiroq.transkript import Transkript
+
+	doc = _gemini(name)
+	t = Transkript(_json(doc.gaplar, []))
+	touched = {}
+	for b in (frappe.parse_json(bolaklar) or [])[:500]:
+		if not isinstance(b, dict) or b.get("kim") not in ("ai", "mijoz"):
+			continue
+		res = t.add(b["kim"], str(b.get("matn") or "")[:2000], cint(b.get("ms")), cint(b.get("ms")))
+		if res:
+			touched[res[0]] = touched.get(res[0], False) or res[1]
+	if touched:
+		store = _Store(name)
+		store.set(gaplar=json.dumps(t.lines, ensure_ascii=False), transkript=t.matn())
+		for i in sorted(touched):
+			line = t.lines[i]
+			store.publish("ai_qongiroq_gap", {"i": i, "kim": line["kim"], "yangi": touched[i], "matn": line["matn"],
+			                                  "start_ms": line["start_ms"]})
+	return {"ok": True}
+
+
+@frappe.whitelist(methods=["POST"])
+def gemini_asbob(name, nom, args=None):
+	"""Gemini chaqirgan asbob — OpenAI'dagi bilan bir xil Asboblar (serverda tekshiriladi). Holat (manzil qismlari)
+	har so'rovda hujjatdan tiklanadi. Qaytaradi: {natija — Gemini'ga, tugatish — xayrlashib bo'ldimi}."""
+	from sotuv_crm.ai_qongiroq.asboblar import Asboblar
+	from sotuv_crm.ai_qongiroq.jarayon import MAYDONLAR
+
+	doc = _gemini(name)
+	args = frappe.parse_json(args) if args else {}
+	if not isinstance(args, dict):
+		args = {}
+	store = _Store(name)
+	katalog = ishchi.kontekst(doc, ishchi.cfg())["katalog"]
+	asboblar = Asboblar(store, katalog, state={k: doc.get(k) for k in MAYDONLAR}, bugun=nowdate(), default_tovar=doc.tovar)
+	try:
+		natija = asboblar.run(str(nom or ""), args)
+	except Exception as e:  # AI noto'g'ri tur yuborsa ham suhbat to'xtamasin — xato AI'ga qaytadi
+		natija = {"xato": f"{type(e).__name__}: {e}"}
+	jurnal = _json(frappe.db.get_value(DT, name, "jurnal"), [])
+	jurnal.append({"ms": _ms(doc), "asbob": nom, "args": args, "natija": natija})
+	store.set(jurnal=json.dumps(jurnal[-300:], ensure_ascii=False, default=str))
+	store.publish("ai_qongiroq_asbob", {"asbob": nom, "args": args, "natija": natija,
+	                                    "maydonlar": {k: asboblar.state.get(k) for k in MAYDONLAR}})
+	return {"natija": natija, "tugatish": bool(asboblar.tugatish)}
+
+
+YOZUV_MAKS = 25 * 1024 * 1024
+
+
+@frappe.whitelist(methods=["POST"])
+def gemini_tugadi(name, sabab=None, xato=None, kirish_token=0, chiqish_token=0, yozuv=None, yozuv_ext=None):
+	"""Sinov tugadi (AI xayrlashdi, admin to'xtatdi, aloqa uzildi yoki sahifa yopildi): holat, davomiylik, narx va
+	yozuv (brauzer yozgan audio, base64; yozuv_ext — webm, ogg yoki mp4). Ikkinchi marta chaqirilsa — o'zgarmaydi."""
+	doc = _gemini(name, faol=False)
+	if doc.holat in ishchi.FAOL:
+		_gemini_yakunla(doc, sabab=sabab, xato=xato, kirish_token=kirish_token, chiqish_token=chiqish_token, yozuv=yozuv,
+		                yozuv_ext=yozuv_ext)
+	return {"ok": True}
+
+
+YOZUV_EXT = ("webm", "ogg", "mp4")
+
+
+def _gemini_yozuv(name, yozuv, ext):
+	"""Brauzer yozuvi (base64) -> File. Buzilgan yoki juda katta bo'lsa — yozuvsiz (sinov natijasi baribir saqlanadi)."""
+	import base64
+	import binascii
+
+	if len(yozuv) > YOZUV_MAKS * 4 // 3 + 4:
+		return {}
+	try:
+		content = base64.b64decode(yozuv, validate=True)
+		saved = frappe.get_doc({
+			"doctype": "File", "file_name": f"{name}.{ext if ext in YOZUV_EXT else 'webm'}", "is_private": 1,
+			"content": content, "attached_to_doctype": DT, "attached_to_name": name, "attached_to_field": "yozuv",
+		}).save(ignore_permissions=True)
+	except (binascii.Error, ValueError, frappe.ValidationError):
+		frappe.log_error(title=f"AI qo'ng'iroq {name}: Gemini yozuvi saqlanmadi")
+		return {}
+	return {"yozuv": saved.file_url, "yozuv_manba": "Brauzer (Gemini)"}
+
+
+def _gemini_yakunla(doc, sabab=None, xato=None, kirish_token=0, chiqish_token=0, yozuv=None, yozuv_ext=None):
+	from sotuv_crm.ai_qongiroq import gemini_live
+
+	now = now_datetime()
+	kt, ct = cint(kirish_token), cint(chiqish_token)
+	fields = {"tugadi": now, "holat": "Xato" if xato or not doc.javob_berdi else "Tugadi",
+	          "tugash_sababi": (sabab or ("Xato" if xato else "Tugadi"))[:140],
+	          "backend_kirish_token": kt, "backend_chiqish_token": ct, "narx": gemini_live.narx(kt, ct)}
+	if xato:
+		fields["xato"] = str(xato)[:1000]
+	elif not doc.javob_berdi:
+		fields["xato"] = _("Gemini’ga ulanilmadi")
+	if doc.javob_berdi:
+		fields["davomiyligi"] = max(0, int((now - get_datetime(doc.javob_berdi)).total_seconds()))
+	if yozuv:
+		fields.update(_gemini_yozuv(doc.name, yozuv, yozuv_ext))
+	frappe.db.set_value(DT, doc.name, fields, update_modified=False)
+	frappe.db.commit()
+	frappe.publish_realtime("ai_qongiroq_holat", {"name": doc.name, "holat": fields["holat"], "tugadi": 1},
+	                        doctype=DT, docname=doc.name)
+	ishchi.list_update(doc.name)
+
+
 # ---------- Sozlash paneli ----------
 
 OCHIQ = ("yoqilgan", "rejim", "sinov_raqamlar", "avto_qongiroq", "maks_daqiqa", "live_model", "ovoz", "backend_model",
-         "store", "qoshimcha_korsatma", "sip_host", "sip_port", "sip_login", "chiquvchi_raqam", "twilio_account_sid")
-YASHIRIN = ("openai_api_kalit", "sip_parol", "twilio_auth_token")
+         "store", "qoshimcha_korsatma", "sip_host", "sip_port", "sip_login", "chiquvchi_raqam", "twilio_account_sid",
+         "gemini_model", "gemini_ovoz")
+YASHIRIN = ("openai_api_kalit", "sip_parol", "twilio_auth_token", "gemini_api_kalit")
 
 
 def _only_admin():

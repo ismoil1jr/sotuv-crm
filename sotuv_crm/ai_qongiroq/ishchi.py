@@ -38,6 +38,7 @@ def cfg():
 	out["openai_api_kalit"] = doc.get_password("openai_api_kalit", raise_exception=False)
 	out["sip_parol"] = doc.get_password("sip_parol", raise_exception=False)
 	out["twilio_auth_token"] = doc.get_password("twilio_auth_token", raise_exception=False)
+	out["gemini_api_kalit"] = doc.get_password("gemini_api_kalit", raise_exception=False)
 	return out
 
 

@@ -54,6 +54,12 @@ class TestBrauzer(unittest.TestCase):
 		self.assertEqual(qoidalar.brauzer_sabablar({"openai_api_kalit": "sk"}), [])
 		self.assertEqual(len(qoidalar.brauzer_sabablar({"openai_api_kalit": ""})), 1)
 
+	def test_gemini_needs_only_gemini_key(self):
+		self.assertEqual(qoidalar.gemini_sabablar({"gemini_api_kalit": "AIza"}), [])
+		reasons = qoidalar.gemini_sabablar({"gemini_api_kalit": "", "openai_api_kalit": "sk"})
+		self.assertEqual(len(reasons), 1)
+		self.assertIn("Gemini", reasons[0])
+
 
 class TestRaqam(unittest.TestCase):
 	def test_normalize(self):

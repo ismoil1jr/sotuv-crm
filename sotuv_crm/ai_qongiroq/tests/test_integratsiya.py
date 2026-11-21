@@ -1,6 +1,8 @@
 """AI qo'ng'iroq — sayt bilan: simulyatsiya ishchi orqali to'liq o'tadi, natija murojaatga yoziladi, menejer tasdig'i,
 qoidalar va avtomatik qo'ng'iroq. commit o'chirib qo'yiladi — hamma o'zgarish tearDown'da qaytariladi."""
 
+import base64
+import json
 import os
 from unittest import mock
 
@@ -8,7 +10,7 @@ import frappe
 from frappe.tests import UnitTestCase
 from frappe.utils import add_to_date, now_datetime
 
-from sotuv_crm.ai_qongiroq import api, avto, ishchi, twilio_sozla
+from sotuv_crm.ai_qongiroq import api, avto, gemini_live, ishchi, twilio_sozla
 from sotuv_crm.sotuv import murojaat as m
 
 DT = "AI Qongiroq"
@@ -224,3 +226,142 @@ class TestAvto(Base):
 		self.assertEqual(len(mine), 1)
 		self.assertEqual((mine[0].avto, mine[0].holat), (1, "Navbatda"))
 		self.assertIn(mine[0].name, started)
+
+
+class TestGemini(Base):
+	"""Gemini bilan brauzer sinovi: brauzer Gemini'ga o'zi ulanadi, server faqat token beradi, asboblarni bajaradi
+	va transkript/natija/yozuvni saqlaydi."""
+
+	KEY = "AIza-test-key-0123456789"
+
+	def setUp(self):
+		super().setUp()
+		api.sozlamalarni_saqlash({"gemini_api_kalit": self.KEY})
+
+	def start(self, **kw):
+		with mock.patch.object(gemini_live, "token", return_value="auth_tokens/bir-martalik") as m:
+			r = api.gemini_boshlash(shop=self.shop, **kw)
+		return r, m
+
+	def connected(self, **kw):
+		r, _ = self.start(**kw)
+		api.gemini_ulandi(r["name"])
+		return r["name"]
+
+	def test_browser_gets_one_time_token_never_the_key(self):
+		r, m = self.start(ism="Dilnoza")
+		self.assertEqual(r["token"], "auth_tokens/bir-martalik")
+		self.assertNotIn(self.KEY, json.dumps(r))
+		self.assertEqual(m.call_args.args[0], self.KEY)
+		self.assertIn("Dilnoza", json.dumps(m.call_args.args[1], ensure_ascii=False))  # ko'rsatma tokenga qulflanadi
+		self.assertIn("Dilnoza", r["salom"])
+		self.assertTrue(r["url"].startswith("wss://"))
+		doc = frappe.get_doc(DT, r["name"])
+		self.assertEqual((doc.brauzer, doc.provayder, doc.holat), (1, "Gemini", "Navbatda"))
+
+	def test_needs_gemini_key(self):
+		frappe.db.delete("__Auth", {"doctype": ishchi.SETTINGS, "fieldname": "gemini_api_kalit"})
+		self.assertTrue(api.holat()["gemini_kamchiliklar"])
+		with self.assertRaises(frappe.ValidationError):
+			api.gemini_boshlash(shop=self.shop)
+
+	def test_token_error_is_shown_and_call_marked_failed(self):
+		with mock.patch.object(gemini_live, "token", side_effect=gemini_live.GeminiError("Gemini API kaliti noto‘g‘ri")):
+			with self.assertRaises(frappe.ValidationError) as ctx:
+				api.gemini_boshlash(shop=self.shop)
+		self.assertIn("kaliti noto‘g‘ri", str(ctx.exception))
+		last = frappe.get_all(DT, filters={"provayder": "Gemini"}, fields=["holat", "xato"], order_by="creation desc", limit=1)[0]
+		self.assertEqual(last.holat, "Xato")
+		self.assertIn("kaliti noto‘g‘ri", last.xato)
+
+	def test_transcript_tools_and_finish(self):
+		name = self.connected(ism="Dilnoza")
+		self.assertEqual(frappe.db.get_value(DT, name, "holat"), "Gaplashmoqda")
+		api.gemini_gaplar(name, json.dumps([{"kim": "ai", "matn": "Assalomu", "ms": 100},
+		                                    {"kim": "ai", "matn": " alaykum!", "ms": 400},
+		                                    {"kim": "mijoz", "matn": "Salom", "ms": 3000}]))
+		self.assertEqual(frappe.db.get_value(DT, name, "transkript"), "AI: Assalomu alaykum!\nMijoz: Salom")
+		# Manzil ikki HTTP so'rovda aytiladi — oldingi qismlar unutilmaydi
+		first = api.gemini_asbob(name, "manzilni_saqlash", json.dumps({"viloyat": "Toshkent shahri", "tuman": "Chilonzor tumani"}))
+		self.assertFalse(first["natija"]["ok"])
+		second = api.gemini_asbob(name, "manzilni_saqlash", {"kocha": "Qatortol", "uy": "12"})
+		self.assertTrue(second["natija"]["ok"], second)
+		self.assertIn("Toshkent shahri, Chilonzor tumani", second["natija"]["toliq"])
+		self.assertTrue(api.gemini_asbob(name, "manzilni_tasdiqlash", {})["natija"]["ok"])
+		self.assertTrue(api.gemini_asbob(name, "natijani_saqlash", {"natija": "Oladi", "soni": 2, "xulosa": "2 dona"})["natija"]["ok"])
+		end = api.gemini_asbob(name, "qongiroqni_tugatish", {"sabab": "xayrlashdi"})
+		self.assertTrue(end["tugatish"])
+		self.assertEqual([j["asbob"] for j in json.loads(frappe.db.get_value(DT, name, "jurnal"))],
+		                 ["manzilni_saqlash", "manzilni_saqlash", "manzilni_tasdiqlash", "natijani_saqlash", "qongiroqni_tugatish"])
+		api.gemini_tugadi(name, sabab="AI tugatdi", kirish_token=12000, chiqish_token=30000,
+		                  yozuv=base64.b64encode(b"\x1aE\xdf\xa3 webm").decode())
+		doc = frappe.get_doc(DT, name)
+		self.assertEqual((doc.holat, doc.natija, doc.soni, doc.manzil_tasdiqlandi, doc.tugash_sababi),
+		                 ("Tugadi", "Oladi", 2, 1, "AI tugatdi"))
+		self.assertTrue(doc.yozuv and doc.yozuv_manba == "Brauzer (Gemini)")
+		self.assertTrue(frappe.db.exists("File", {"file_url": doc.yozuv}))
+		self.assertGreater(doc.narx, 0)
+		self.assertEqual((doc.backend_kirish_token, doc.backend_chiqish_token), (12000, 30000))
+
+	def test_bad_tool_args_go_back_to_ai_as_error(self):
+		name = self.connected()
+		res = api.gemini_asbob(name, "natijani_saqlash", {"natija": "Oladi", "soni": "ikki"})
+		self.assertIn("xato", res["natija"])
+		self.assertIn("xato", api.gemini_asbob(name, "yoq_asbob", {})["natija"])
+
+	def test_finished_call_rejects_events_and_finish_is_idempotent(self):
+		name = self.connected()
+		api.gemini_tugadi(name, sabab="Admin to‘xtatdi")
+		with self.assertRaises(frappe.ValidationError):
+			api.gemini_asbob(name, "qongiroqni_tugatish", {})
+		api.gemini_tugadi(name, sabab="ikkinchi marta")
+		self.assertEqual(frappe.db.get_value(DT, name, "tugash_sababi"), "Admin to‘xtatdi")
+
+	def test_recording_extension_follows_browser_format_from_whitelist(self):
+		# Chrome — webm, Safari — mp4; boshqa narsa (masalan, .html) qabul qilinmaydi
+		for ext, expected in (("mp4", ".mp4"), ("html", ".webm")):
+			name = self.connected()
+			# har xil tarkib: Frappe bir xil tarkibli faylni qayta ishlatadi (eski kengaytma bilan)
+			api.gemini_tugadi(name, sabab="x", yozuv=base64.b64encode(f"audio-{ext}".encode()).decode(), yozuv_ext=ext)
+			url = frappe.db.get_value(DT, name, "yozuv")
+			self.assertTrue(url.endswith(expected), url)
+
+	def test_broken_recording_does_not_lose_the_result(self):
+		# Buzilgan base64 yoki juda katta yozuv — yozuvsiz bo'lsa ham sinov yakuni saqlanadi
+		for yozuv in ("bu-base64-emas!", "A" * (api.YOZUV_MAKS * 2)):
+			name = self.connected()
+			api.gemini_tugadi(name, sabab="AI tugatdi", yozuv=yozuv)
+			doc = frappe.get_doc(DT, name)
+			self.assertEqual((doc.holat, doc.tugash_sababi, doc.yozuv), ("Tugadi", "AI tugatdi", None))
+
+	def test_stop_button_closes_gemini_call_on_server(self):
+		# Sahifadagi «To'xtatish» (boshqa oynadan bo'lsa ham): server yakunlaydi, sinov brauzeri realtime'dan bilib uziladi
+		name = self.connected()
+		api.toxtatish(name)
+		doc = frappe.get_doc(DT, name)
+		self.assertEqual((doc.holat, doc.tugash_sababi), ("Tugadi", "Admin to‘xtatdi"))
+
+	def test_never_connected_is_error(self):
+		r, _ = self.start()
+		api.gemini_tugadi(r["name"], xato="Gemini ulanmadi: 1008 Quota exceeded")
+		doc = frappe.get_doc(DT, r["name"])
+		self.assertEqual(doc.holat, "Xato")
+		self.assertIn("Quota", doc.xato)
+
+	def test_openai_call_is_not_driven_by_gemini_endpoints(self):
+		doc = frappe.get_doc({"doctype": DT, "holat": "Gaplashmoqda", "brauzer": 1, "shop": self.shop,
+		                      "boshlagan": "Administrator"}).insert(ignore_permissions=True)
+		with self.assertRaises(frappe.ValidationError):
+			api.gemini_asbob(doc.name, "qongiroqni_tugatish", {})
+
+	def test_settings_keep_gemini_key_secret(self):
+		s = api.sozlamalar()
+		self.assertTrue(s["gemini_api_kalit_bor"])
+		self.assertNotIn("gemini_api_kalit", s)
+		self.assertEqual(ishchi.cfg()["gemini_api_kalit"], self.KEY)
+		self.assertGreaterEqual(frappe.get_meta(ishchi.SETTINGS).get_field("gemini_api_kalit").length or 0, 300)
+
+	def test_guest_cannot_start(self):
+		frappe.set_user("Guest")
+		with self.assertRaises(frappe.PermissionError):
+			api.gemini_boshlash(shop=self.shop)

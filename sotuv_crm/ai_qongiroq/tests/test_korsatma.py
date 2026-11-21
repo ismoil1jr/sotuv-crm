@@ -78,6 +78,26 @@ class TestPayload(unittest.TestCase):
 		self.assertFalse(self.payload(store=0)["session"]["store"])
 
 
+class TestGemini(unittest.TestCase):
+	"""Gemini Live'da backend qatlami yo'q: bitta model ham gaplashadi, ham asboblarni o'zi chaqiradi."""
+
+	def test_single_layer_instructions_carry_conversation_and_tool_rules(self):
+		text = korsatma.gemini_instructions(CTX)
+		for needle in ("Pandoo", "Dilnoza", "Panda Books", "PB-1", "189 000", "2026-11-20", "o‘zbek tilida",
+		               "katalogdan_qidirish", "manzilni_saqlash", "manzilni_tasdiqlash", "natijani_saqlash",
+		               "qongiroqni_tugatish"):
+			self.assertIn(needle, text)
+
+	def test_no_openai_delegation_markers(self):
+		text = korsatma.gemini_instructions(CTX)
+		self.assertNotIn("SpawnThinking", text)
+		self.assertNotIn("Delegation policy", text)
+		self.assertNotIn("backend", text.lower())
+
+	def test_owner_extra_instruction_is_included(self):
+		self.assertIn("Chegirma yo‘q", korsatma.gemini_instructions({**CTX, "qoshimcha": "Chegirma yo‘q"}))
+
+
 class TestKamchilik(unittest.TestCase):
 	def test_lists_missing_settings(self):
 		missing = korsatma.kamchiliklar({**CFG, "openai_api_kalit": "", "sip_host": "", "chiquvchi_raqam": "123"})

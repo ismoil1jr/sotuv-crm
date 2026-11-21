@@ -65,3 +65,8 @@ def sabablar(cfg, phone, now_time, faol, avto=False, simulyatsiya=False):
 def brauzer_sabablar(cfg):
 	"""Brauzer sinovi (WebRTC, mikrofon) uchun faqat OpenAI kaliti kerak — Twilio, raqam, ish vaqti shart emas."""
 	return [] if cfg.get("openai_api_kalit") else ["OpenAI API kalit kiritilmagan («⚙ Sozlash» → OpenAI API kalit)"]
+
+
+def gemini_sabablar(cfg):
+	"""Gemini bilan brauzer sinovi uchun faqat Gemini API kaliti kerak."""
+	return [] if cfg.get("gemini_api_kalit") else ["Gemini API kalit kiritilmagan («⚙ Sozlash» → Gemini API kalit)"]

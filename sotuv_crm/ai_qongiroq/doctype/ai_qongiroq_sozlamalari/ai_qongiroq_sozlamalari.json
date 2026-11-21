@@ -24,6 +24,11 @@
   "backend_model",
   "store",
   "qoshimcha_korsatma",
+  "section_gemini",
+  "gemini_api_kalit",
+  "gemini_model",
+  "column_break_gemini",
+  "gemini_ovoz",
   "section_sip",
   "twilio_account_sid",
   "twilio_auth_token",
@@ -163,6 +168,35 @@
    "description": "Masalan: «Bugun yetkazish bepul» — AI suhbatda shunga amal qiladi."
   },
   {
+   "fieldname": "section_gemini",
+   "fieldtype": "Section Break",
+   "label": "Google Gemini Live (brauzer sinovi, taqqoslash uchun)"
+  },
+  {
+   "fieldname": "gemini_api_kalit",
+   "fieldtype": "Password",
+   "label": "Gemini API kalit",
+   "description": "aistudio.google.com → API Keys",
+   "length": 500
+  },
+  {
+   "fieldname": "gemini_model",
+   "fieldtype": "Data",
+   "label": "Gemini modeli",
+   "default": "gemini-3.8-live"
+  },
+  {
+   "fieldname": "column_break_gemini",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "gemini_ovoz",
+   "fieldtype": "Data",
+   "label": "Gemini ovozi",
+   "default": "Kore",
+   "description": "Masalan: Kore, Aoede, Leda, Zephyr (ayol); Puck, Charon, Orus, Fenrir (erkak)"
+  },
+  {
    "fieldname": "section_sip",
    "fieldtype": "Section Break",
    "label": "Twilio SIP trunk"
@@ -249,7 +283,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-20 16:00:00.000000",
+ "modified": "2026-11-21 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "AI Qongiroq",
  "name": "AI Qongiroq Sozlamalari",

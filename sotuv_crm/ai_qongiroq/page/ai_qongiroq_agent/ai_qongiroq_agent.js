@@ -1,6 +1,7 @@
 // Qo'ng'iroq AI agent: AI mijozga o'zi qo'ng'iroq qiladi (OpenAI GPT-Live + Twilio SIP), admin jonli kuzatadi va
 // eshitadi, tugagach yozuv, transkript, yig'ilgan manzil va natijani ko'radi, buyurtmani tasdiqlaydi (ai_qongiroq/api.py).
 // Sinov uchun: «Brauzerdan sinash» — mikrofon orqali mijoz o'rnida gapirasiz (faqat OpenAI kaliti kerak),
+// «Gemini bilan sinash» — xuddi shunday, lekin AI — Google Gemini Live (o'zbekcha sifatini taqqoslash uchun),
 // «Simulyatsiya» — kalitsiz soxta suhbat.
 
 frappe.pages["ai-qongiroq-agent"].on_page_load = function (wrapper) {
@@ -69,6 +70,7 @@ class AIQongiroqAgent {
 		this.page.set_primary_action(__("Qo‘ng‘iroq qilish"), () => this.call_dialog(), "call");
 		this.page.set_secondary_action(__("Yangilash"), () => this.load(), "refresh");
 		this.page.add_inner_button(__("🎙 Brauzerdan sinash"), () => this.browser_dialog());
+		this.page.add_inner_button(__("🎙 Gemini bilan sinash"), () => this.browser_dialog("gemini"));
 		this.page.add_inner_button(__("🧪 Simulyatsiya"), () => this.call_dialog(true));
 		this.$body = $(`<div class="aiq"></div>`).appendTo(page.main);
 		this.inject_style();
@@ -153,6 +155,8 @@ class AIQongiroqAgent {
 
 	on_holat(d) {
 		this.schedule_list();
+		// Gemini sinovi boshqa joydan to'xtatildi («To'xtatish» boshqa oynada) — mikrofon va aloqa shu yerda yopiladi
+		if (d && d.tugadi && this.gemini && this.gemini.name === d.name) this.gemini.stop(null, null, true);
 		if (!this.is_cur(d)) return;
 		if (d.tugadi) {
 			if (this.listening) this.stop_listen();
@@ -224,11 +228,14 @@ class AIQongiroqAgent {
 		const today = s.bugun || {};
 		const phone_ok = !(s.kamchiliklar || []).length;
 		const browser_ok = !(s.brauzer_kamchiliklar || []).length;
+		const gemini_ok = !(s.gemini_kamchiliklar || []).length;
 		const fix = s.admin ? ` <a href="#" data-settings>${__("⚙ Sozlash")}</a>` : "";
 		this.$status.html(`
 			<div class="aiq-chips">
 				<span class="aiq-chip ${browser_ok ? "ok" : "warn"}" title="${aiq_esc((s.brauzer_kamchiliklar || []).join("; "))}">
 					🎙 ${__("Brauzer sinovi")}: ${browser_ok ? __("tayyor") : __("OpenAI kalit kerak")}</span>
+				<span class="aiq-chip ${gemini_ok ? "ok" : "warn"}" title="${aiq_esc((s.gemini_kamchiliklar || []).join("; "))}">
+					🎙 ${__("Gemini sinovi")}: ${gemini_ok ? __("tayyor") : __("Gemini kalit kerak")}</span>
 				<span class="aiq-chip ${phone_ok && s.yoqilgan ? "ok" : "warn"}" title="${aiq_esc((s.kamchiliklar || []).join("; "))}">
 					📞 ${__("Telefon")}: ${phone_ok ? (s.yoqilgan ? __("tayyor") : __("o‘chiq")) : __("sozlanmagan")}</span>
 				<span class="aiq-chip">${s.rejim === "Ishchi" ? "🟢 " + __("Ishchi rejim") : "🧪 " + __("Sinov rejimi")}</span>
@@ -254,7 +261,7 @@ class AIQongiroqAgent {
 		const open = this.cur && this.cur.name;
 		this.$list.html(rows.map((r) => {
 			const live = AIQ_LIVE.includes(r.holat);
-			const tags = [r.simulyatsiya ? "🧪" : "", r.brauzer ? "🎙" : "", r.avto ? "⚡" : ""].join("");
+			const tags = [r.simulyatsiya ? "🧪" : "", r.brauzer ? "🎙" : "", r.provayder === "Gemini" ? "G" : "", r.avto ? "⚡" : ""].join("");
 			return `<button class="aiq-item ${live ? "is-live" : ""} ${r.name === open ? "is-open" : ""}" data-name="${aiq_esc(r.name)}">
 				<div class="aiq-item-top">
 					<b>${live ? `<i class="aiq-dot"></i>` : ""}${aiq_esc(r.mijoz_ismi || r.telefon || r.name)}</b>
@@ -273,6 +280,7 @@ class AIQongiroqAgent {
 			<p>${__("AI murojaat qoldirgan mijozga qo‘ng‘iroq qiladi: qiziqishini aniqlaydi, tovar va sonini so‘raydi, yetkazish manzilini to‘liq yig‘ib, mijozga o‘qib tasdiqlatadi. Buyurtmani menejer bir tugma bilan tasdiqlaydi.")}</p>
 			<ol>
 				<li>${__("«⚙ Sozlash» → OpenAI API kalitini kiriting — «🎙 Brauzerdan sinash» darhol ishlaydi (mijoz o‘rnida o‘zingiz gapirasiz).")}</li>
+				<li>${__("O‘zbekcha sifatini taqqoslash uchun — «⚙ Sozlash» → Gemini API kaliti va «🎙 Gemini bilan sinash».")}</li>
 				<li>${__("Haqiqiy telefon qo‘ng‘irog‘i uchun — Twilio SIP trunk (login, parol, raqam).")}</li>
 				<li>${__("Kalitsiz ko‘rish uchun — «🧪 Simulyatsiya».")}</li>
 			</ol>
@@ -309,9 +317,9 @@ class AIQongiroqAgent {
 	render_head() {
 		const d = this.cur;
 		const live = AIQ_LIVE.includes(d.holat);
-		const mine_browser = this.browser && this.browser.name === d.name;
+		const mine_browser = (this.browser && this.browser.name === d.name) || (this.gemini && this.gemini.name === d.name);
 		const tags = [d.simulyatsiya ? `<span class="aiq-tag">🧪 ${__("Simulyatsiya")}</span>` : "",
-			d.brauzer ? `<span class="aiq-tag">🎙 ${__("Brauzer sinovi")}</span>` : "",
+			d.brauzer ? `<span class="aiq-tag">🎙 ${__("Brauzer sinovi")}${d.provayder === "Gemini" ? " · Gemini" : ""}</span>` : "",
 			d.avto ? `<span class="aiq-tag">⚡ ${__("Avtomatik")}</span>` : ""].join(" ");
 		const lead = d.murojaat ? ` · <a href="${frappe.utils.get_form_link("Murojaat", d.murojaat)}">${aiq_esc(d.murojaat)}</a>${d.murojaat_holat ? " " + aiq_pill(d.murojaat_holat, "gray") : ""}` : "";
 		const $h = this.$detail.find(".aiq-head");
@@ -382,7 +390,9 @@ class AIQongiroqAgent {
 		const tech = `<section class="aiq-card aiq-tech">
 			<div class="aiq-card-title">⚙ ${__("Texnik")}</div>
 			<div class="aiq-kv"><span>${__("Tugash sababi")}</span><b>${aiq_esc(__(AIQ_SABAB[d.tugash_sababi] || d.tugash_sababi || "—"))}</b></div>
-			<div class="aiq-kv"><span>${__("OpenAI vaqti")}</span><b>${d.openai_soniya ? aiq_mmss(d.openai_soniya) : "—"}</b></div>
+			${d.provayder === "Gemini"
+				? `<div class="aiq-kv"><span>${__("Gemini tokenlari (kirish / chiqish)")}</span><b>${d.backend_kirish_token || 0} / ${d.backend_chiqish_token || 0}</b></div>`
+				: `<div class="aiq-kv"><span>${__("OpenAI vaqti")}</span><b>${d.openai_soniya ? aiq_mmss(d.openai_soniya) : "—"}</b></div>`}
 			<div class="aiq-kv"><span>${__("Taxminiy narx")}</span><b>${d.narx ? "$" + Number(d.narx).toFixed(3) : "—"}</b></div>
 			<div class="aiq-kv"><span>${__("Session")}</span><b class="small">${aiq_esc(d.session_id || "—")}</b></div>
 		</section>`;
@@ -429,17 +439,22 @@ class AIQongiroqAgent {
 		d.show();
 	}
 
-	browser_dialog() {
-		if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.RTCPeerConnection) {
+	browser_dialog(kind = "openai") {
+		const gemini = kind === "gemini";
+		const needs = gemini ? window.WebSocket && window.AudioWorkletNode : window.RTCPeerConnection;
+		if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !needs) {
 			frappe.msgprint(__("Mikrofon faqat xavfsiz manzilda ishlaydi: sahifani <b>http://localhost:8003</b> yoki https orqali oching."));
 			return;
 		}
-		if (this.browser) return frappe.msgprint(__("Brauzer sinovi allaqachon ketyapti"));
+		if (this.browser || this.gemini) return frappe.msgprint(__("Brauzer sinovi allaqachon ketyapti"));
 		const admin = this.status.admin;
 		const d = new frappe.ui.Dialog({
-			title: __("🎙 Brauzerdan sinash"),
+			title: gemini ? __("🎙 Gemini bilan sinash") : __("🎙 Brauzerdan sinash"),
 			fields: [
-				{ fieldtype: "HTML", options: `<p class="text-muted small">${__("Mikrofon orqali <b>mijoz o‘rnida</b> o‘zingiz gapirasiz: AI xuddi telefondagidek salom beradi, tovar va manzilni so‘raydi. Transkript, manzil, natija va yozuv shu sahifada chiqadi. Twilio kerak emas — faqat OpenAI kalit. Murojaatga yozilmaydi.")}</p>` },
+				{ fieldtype: "HTML", options: `<p class="text-muted small">${gemini
+					? __("Mikrofon orqali <b>mijoz o‘rnida</b> o‘zingiz gapirasiz, AI — <b>Google Gemini Live</b>: xuddi OpenAI sinovidagi ko‘rsatma va asboblar bilan salom beradi, tovar va manzilni so‘raydi. O‘zbekcha sifatini OpenAI bilan taqqoslash uchun. Faqat Gemini API kaliti kerak, murojaatga yozilmaydi.")
+					: __("Mikrofon orqali <b>mijoz o‘rnida</b> o‘zingiz gapirasiz: AI xuddi telefondagidek salom beradi, tovar va manzilni so‘raydi. Transkript, manzil, natija va yozuv shu sahifada chiqadi. Twilio kerak emas — faqat OpenAI kalit. Murojaatga yozilmaydi.")}</p>
+					<p class="small">🎧 ${__("Quloqchin bilan sinang: karnaydan chiqqan AI ovozi mikrofonga tushsa, AI o‘z gapini bo‘lib qo‘yishi mumkin.")}</p>` },
 				{ fieldname: "murojaat", fieldtype: "Link", options: "Murojaat", label: __("Murojaat (ixtiyoriy)"),
 					description: __("Tanlansa — AI shu mijoz va tovar haqida gapiradi") },
 				{ fieldname: "ism", fieldtype: "Data", label: __("Mijoz ismi"), depends_on: "eval:!doc.murojaat" },
@@ -449,11 +464,12 @@ class AIQongiroqAgent {
 			primary_action: async (v) => {
 				d.disable_primary_action();
 				try {
-					await this.start_browser(v);
+					await (gemini ? this.start_gemini(v) : this.start_browser(v));
 					d.hide();
 				} catch (e) {
 					d.enable_primary_action();
-					this.cleanup_browser();
+					if (gemini) this.gemini && this.gemini.stop(null, null, true); // xato xabarini frappe.xcall o'zi ko'rsatadi
+					else this.cleanup_browser();
 					if (e && e.message) frappe.msgprint({ title: __("Sinov boshlanmadi"), message: aiq_esc(e.message), indicator: "red" });
 				}
 			},
@@ -520,8 +536,21 @@ class AIQongiroqAgent {
 		if (this.cur && this.cur.name === b.name) this.render_head();
 	}
 
+	async start_gemini(values) {
+		// AudioContext — bosish bilan bir zumda (keyin await'lardan so'ng brauzer ovozni bloklashi mumkin)
+		const g = new AIQGemini(this);
+		this.gemini = g;
+		await g.open_audio();
+		const r = await frappe.xcall(AIQ_API + "gemini_boshlash", values);
+		g.connect(r);
+		this.state.open = r.name;
+		this.state.view = "hammasi";
+		this.load();
+	}
+
 	async stop_call() {
 		const d = this.cur;
+		if (this.gemini && this.gemini.name === d.name) return this.gemini.stop("Admin to‘xtatdi");
 		const b = this.browser;
 		if (b && b.name === d.name && b.dc && b.dc.readyState === "open") {
 			b.dc.send(JSON.stringify({ type: "session.close" }));
@@ -574,6 +603,15 @@ class AIQongiroqAgent {
 				{ fieldname: "backend_model", fieldtype: "Data", label: __("Backend model (asboblar)"), default: s.backend_model || "gpt-6-luna" },
 				{ fieldname: "store", fieldtype: "Check", label: __("Yozuvni OpenAI’da ham saqlash"), default: s.store },
 				{ fieldname: "qoshimcha_korsatma", fieldtype: "Small Text", label: __("AI uchun qo‘shimcha ko‘rsatma"), default: s.qoshimcha_korsatma },
+				{ fieldtype: "Section Break", label: __("Gemini — o‘zbekcha sifatini taqqoslash uchun (ixtiyoriy)"), collapsible: 1,
+					collapsible_depends_on: "eval:0", description: __("«🎙 Gemini bilan sinash» uchun. Kalit: aistudio.google.com → API Keys (Gemini hisobidagi kredit ishlatiladi).") },
+				{ fieldname: "gemini_api_kalit", fieldtype: "Password", label: __("Gemini API kalit"), length: 500,
+					description: s.gemini_api_kalit_bor ? __("✓ Kalit saqlangan. O‘zgartirish uchun yangisini kiriting, aks holda bo‘sh qoldiring.")
+						: __("aistudio.google.com → API Keys → Create API key (AIza…)") },
+				{ fieldtype: "Column Break" },
+				{ fieldname: "gemini_model", fieldtype: "Data", label: __("Gemini modeli"), default: s.gemini_model || "gemini-3.8-live" },
+				{ fieldname: "gemini_ovoz", fieldtype: "Data", label: __("Gemini ovozi"), default: s.gemini_ovoz || "Kore",
+					description: __("Ayol: Kore, Aoede, Leda, Zephyr · Erkak: Puck, Charon, Orus, Fenrir") },
 				{ fieldtype: "Section Break", label: __("2. Twilio — haqiqiy telefon qo‘ng‘irog‘i uchun"),
 					description: __("Kerak: Upgrade qilingan Twilio akkaunt. Account SID va Auth Token’ni kiriting — SIP trunk, login-parol, O‘zbekistonga ruxsat va raqamni «⚡ Twilio’ni avtomatik sozlash» o‘zi qiladi.") },
 				{ fieldname: "twilio_account_sid", fieldtype: "Data", label: __("Twilio Account SID"), default: s.twilio_account_sid,
@@ -612,6 +650,7 @@ class AIQongiroqAgent {
 			secondary_action: async () => {
 				await save(d.get_values(true));
 				d.set_value("openai_api_kalit", "");
+				d.set_value("gemini_api_kalit", "");
 				const r = await frappe.xcall(AIQ_API + "kalitni_tekshir");
 				frappe.msgprint({ title: r.ok ? __("✅ Kalit ishlaydi") : __("❌ Kalit ishlamadi"),
 					message: r.ok ? __("«{0}» modeliga ruxsat bor — «🎙 Brauzerdan sinash»ni bosing.", [aiq_esc(r.xabar)]) : aiq_esc(r.xabar),
@@ -621,7 +660,7 @@ class AIQongiroqAgent {
 		});
 		// Brauzer parol menejeri bu maydonlarga sayt login/parolini (Administrator + parol) o'zi yozib qo'ymasin:
 		// Chrome parol maydonlarida autocomplete="off"ni e'tiborsiz qoldiradi, "new-password"ni esa hurmat qiladi
-		for (const f of ["openai_api_kalit", "sip_parol", "twilio_auth_token"]) d.fields_dict[f].$input.attr("autocomplete", "new-password");
+		for (const f of ["openai_api_kalit", "sip_parol", "twilio_auth_token", "gemini_api_kalit"]) d.fields_dict[f].$input.attr("autocomplete", "new-password");
 		d.fields_dict.sip_login.$input.attr("autocomplete", "off");
 		d.show();
 	}
@@ -769,5 +808,333 @@ class AIQongiroqAgent {
 				.aiq-search { max-width: none; width: 100%; }
 			}
 		</style>`).appendTo(document.head);
+	}
+}
+
+// ---------- Gemini Live bilan brauzer sinovi ----------
+// Brauzer Gemini'ga o'zi ulanadi (bir martalik token — API kalit brauzerga chiqmaydi, ko'rsatma va asboblar tokenga
+// qulflangan). Mikrofon 16 kHz PCM16 bo'lib boradi, AI ovozi 24 kHz PCM16 bo'lib keladi. Asboblar, transkript va
+// yakun serverga yuboriladi (api.gemini_*) — sahifa ularni OpenAI sinovidagi realtime hodisalar bilan ko'rsatadi.
+
+const AIQ_PCM_RATE = 16000;
+// Mikrofon: qurilma chastotasidan (44.1/48 kHz) 16 kHz ga o'rtacha olib kamaytiriladi, ~40 ms bo'laklar
+const AIQ_WORKLET = `
+class AiqPcm16 extends AudioWorkletProcessor {
+	constructor(options) {
+		super();
+		this.ratio = sampleRate / options.processorOptions.rate;
+		this.size = Math.round(options.processorOptions.rate * 0.04);
+		this.buf = new Int16Array(this.size);
+		this.n = 0; this.pos = 0; this.acc = 0; this.cnt = 0;
+	}
+	process(inputs) {
+		const ch = inputs[0] && inputs[0][0];
+		if (!ch) return true;
+		for (let i = 0; i < ch.length; i++) {
+			this.acc += ch[i]; this.cnt++; this.pos += 1;
+			if (this.pos >= this.ratio) {
+				this.pos -= this.ratio;
+				const v = Math.max(-1, Math.min(1, this.acc / this.cnt));
+				this.buf[this.n++] = v < 0 ? v * 0x8000 : v * 0x7fff;
+				this.acc = 0; this.cnt = 0;
+				if (this.n === this.size) {
+					this.port.postMessage(this.buf.buffer, [this.buf.buffer]);
+					this.buf = new Int16Array(this.size); this.n = 0;
+				}
+			}
+		}
+		return true;
+	}
+}
+registerProcessor("aiq-pcm16", AiqPcm16);`;
+
+const aiq_b64 = (buffer) => {
+	const bytes = new Uint8Array(buffer);
+	let s = "";
+	for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+	return btoa(s);
+};
+
+class AIQGemini {
+	constructor(agent) {
+		this.agent = agent;
+		this.name = null;
+		this.ready = this.closed = this.ending = false;
+		this.queue = [];
+		this.chain = Promise.resolve(); // serverga so'rovlar ketma-ket: transkript -> asbob -> yakun tartibi saqlanadi
+		this.usage = { kirish: 0, chiqish: 0 };
+		this.turn = { kirish: 0, chiqish: 0 };
+		this.sources = new Set();
+		this.play_at = 0;
+		this.last_audio = 0;
+		this.timers = [];
+		const Ctx = window.AudioContext || window.webkitAudioContext;
+		this.ctx = new Ctx(); // qurilma chastotasi — AI ovozi sifatini pasaytirmaslik uchun
+		this.ctx.resume();
+	}
+
+	async open_audio() {
+		this.mic = await navigator.mediaDevices.getUserMedia({
+			audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+		});
+		const ctx = this.ctx;
+		const url = URL.createObjectURL(new Blob([AIQ_WORKLET], { type: "application/javascript" }));
+		await ctx.audioWorklet.addModule(url);
+		URL.revokeObjectURL(url);
+		this.src = ctx.createMediaStreamSource(this.mic);
+		this.node = new AudioWorkletNode(ctx, "aiq-pcm16", { processorOptions: { rate: AIQ_PCM_RATE } });
+		this.node.port.onmessage = (e) => this.send_audio(e.data);
+		const mute = ctx.createGain();
+		mute.gain.value = 0;
+		this.src.connect(this.node).connect(mute).connect(ctx.destination);
+		this.out = ctx.createGain();
+		this.out.connect(ctx.destination);
+		// Yozuv: chap — mijoz (mikrofon), o'ng — AI (OpenAI sinovidagidek)
+		const merger = ctx.createChannelMerger(2);
+		this.src.connect(merger, 0, 0);
+		this.out.connect(merger, 0, 1);
+		const dest = ctx.createMediaStreamDestination();
+		merger.connect(dest);
+		const type = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus", "audio/mp4"].find(
+			(t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
+		if (type) {
+			this.rec_ext = type.split("/")[1].split(";")[0];
+			this.rec_chunks = [];
+			this.rec = new MediaRecorder(dest.stream, { mimeType: type });
+			this.rec.ondataavailable = (e) => e.data && e.data.size && this.rec_chunks.push(e.data);
+		}
+	}
+
+	connect(r) {
+		this.r = r;
+		this.name = r.name;
+		this.on_hide = () => this.beacon();
+		window.addEventListener("pagehide", this.on_hide);
+		// Token "auth_tokens/…" — Google namunalaridagidek o'zgarishsiz qo'yiladi
+		this.ws = new WebSocket(`${r.url}?access_token=${r.token}`);
+		this.ws.binaryType = "arraybuffer";
+		this.ws.onopen = () => this.ws.send(JSON.stringify({ setup: r.setup }));
+		this.ws.onmessage = (e) => this.on_message(e.data);
+		this.ws.onclose = (e) => this.on_close(e);
+		this.timers.push(setTimeout(() => !this.ready && this.stop(null, __("Gemini 20 soniyada javob bermadi")), 20000));
+	}
+
+	call(method, args) {
+		const p = this.chain.then(() => frappe.xcall(AIQ_API + method, args));
+		this.chain = p.catch(() => {});
+		return p;
+	}
+
+	send(msg) {
+		if (!this.closed && this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
+	}
+
+	send_text(text) {
+		this.send({ clientContent: { turns: [{ role: "user", parts: [{ text }] }], turnComplete: true } });
+	}
+
+	send_audio(buffer) {
+		if (this.ready) this.send({ realtimeInput: { audio: { data: aiq_b64(buffer), mimeType: `audio/pcm;rate=${AIQ_PCM_RATE}` } } });
+	}
+
+	on_message(data) {
+		let m;
+		try {
+			m = JSON.parse(typeof data === "string" ? data : new TextDecoder().decode(data));
+		} catch (e) {
+			return;
+		}
+		if (m.usageMetadata) this.on_usage(m.usageMetadata);
+		if (m.setupComplete) this.on_ready();
+		if (m.serverContent) this.on_content(m.serverContent);
+		if (m.toolCall) this.on_tool(m.toolCall);
+	}
+
+	on_ready() {
+		if (this.ready) return;
+		this.ready = true;
+		this.t0 = performance.now();
+		this.call("gemini_ulandi", { name: this.name }).catch(() => {});
+		if (this.rec) this.rec.start(1000);
+		this.send_text(this.r.salom); // AI birinchi gapirsin (Live API foydalanuvchi kirishini kutadi)
+		this.timers.push(setInterval(() => this.flush(), 1000));
+		this.timers.push(setTimeout(() => this.time_up(), (this.r.maks_soniya || 480) * 1000));
+	}
+
+	on_content(sc) {
+		if (sc.interrupted) this.stop_playback(); // mijoz gapni bo'ldi — navbatdagi ovoz tashlanadi
+		for (const p of (sc.modelTurn && sc.modelTurn.parts) || []) {
+			const d = p.inlineData;
+			if (d && d.data && /^audio\/pcm/.test(d.mimeType || "audio/pcm")) {
+				const rate = Number(((d.mimeType || "").match(/rate=(\d+)/) || [])[1]) || 24000;
+				this.play(d.data, rate);
+			}
+		}
+		if (sc.inputTranscription && sc.inputTranscription.text) this.gap("mijoz", sc.inputTranscription.text);
+		if (sc.outputTranscription && sc.outputTranscription.text) this.gap("ai", sc.outputTranscription.text);
+		if (sc.turnComplete) {
+			this.commit_usage();
+			if (this.ending) this.end_after_audio();
+		}
+	}
+
+	play(b64, rate) {
+		const ctx = this.ctx;
+		const bin = atob(b64);
+		const n = bin.length >> 1;
+		if (!n) return;
+		const buf = ctx.createBuffer(1, n, rate);
+		const ch = buf.getChannelData(0);
+		for (let i = 0; i < n; i++) {
+			let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
+			if (v >= 32768) v -= 65536;
+			ch[i] = v / 32768;
+		}
+		const src = ctx.createBufferSource();
+		src.buffer = buf;
+		src.connect(this.out);
+		const at = Math.max(ctx.currentTime + 0.05, this.play_at);
+		src.start(at);
+		this.play_at = at + buf.duration;
+		this.last_audio = performance.now();
+		this.sources.add(src);
+		src.onended = () => this.sources.delete(src);
+	}
+
+	stop_playback() {
+		for (const s of this.sources) {
+			try {
+				s.stop();
+			} catch (e) {
+				// allaqachon tugagan
+			}
+		}
+		this.sources.clear();
+		this.play_at = 0;
+	}
+
+	gap(kim, matn) {
+		this.queue.push({ kim, matn, ms: Math.round(performance.now() - (this.t0 || performance.now())) });
+	}
+
+	flush() {
+		if (!this.queue.length || !this.name) return this.chain;
+		const bolaklar = this.queue.splice(0);
+		return this.call("gemini_gaplar", { name: this.name, bolaklar }).catch(() => {});
+	}
+
+	async on_tool(tc) {
+		const responses = [];
+		this.flush(); // mijozning so'nggi gapi asbobdan oldin yozilsin
+		for (const fc of tc.functionCalls || []) {
+			let res;
+			try {
+				res = await this.call("gemini_asbob", { name: this.name, nom: fc.name, args: fc.args || {} });
+			} catch (e) {
+				res = { natija: { xato: "Server xatosi — mijozga «Menejerimiz aniqlab beradi» deng" } };
+			}
+			if (res.tugatish) this.ending = true;
+			responses.push({ id: fc.id, name: fc.name, response: res.natija || {} });
+		}
+		this.send({ toolResponse: { functionResponses: responses } });
+		if (this.ending) this.end_after_audio();
+	}
+
+	on_usage(u) {
+		// Bir tur ichida bir necha marta kelishi mumkin — turdagi eng kattasi olinadi, tur tugaganda qo'shiladi (taxminiy)
+		this.turn.kirish = Math.max(this.turn.kirish, u.promptTokenCount || 0);
+		this.turn.chiqish = Math.max(this.turn.chiqish, (u.responseTokenCount || 0) + (u.thoughtsTokenCount || 0));
+	}
+
+	commit_usage() {
+		this.usage.kirish += this.turn.kirish;
+		this.usage.chiqish += this.turn.chiqish;
+		this.turn = { kirish: 0, chiqish: 0 };
+	}
+
+	end_after_audio() {
+		// AI xayrlashuvini aytib bo'lgach (ovoz tugab, 1.5 s jimlik) uziladi; ko'pi bilan 12 soniya kutiladi
+		if (this.end_check) return;
+		const deadline = performance.now() + 12000;
+		const check = () => {
+			const quiet = this.play_at <= this.ctx.currentTime && performance.now() - this.last_audio > 1500;
+			if (quiet || performance.now() > deadline) this.stop("AI tugatdi");
+			else this.end_check = setTimeout(check, 300);
+		};
+		this.end_check = setTimeout(check, 1000);
+	}
+
+	time_up() {
+		if (this.closed || this.ending) return;
+		this.send_text(this.r.vaqt_tugadi);
+		this.timers.push(setTimeout(() => this.stop("Vaqt chegarasi"), 20000));
+	}
+
+	on_close(e) {
+		if (this.closed) return;
+		const why = [e.code, e.reason].filter(Boolean).join(": ");
+		if (!this.ready) return this.stop(null, __("Gemini ulanmadi ({0})", [why || "aloqa yopildi"]));
+		this.stop("connection_lost", e.code === 1000 ? null : __("Gemini aloqasi uzildi ({0})", [why]));
+	}
+
+	recording() {
+		const rec = this.rec;
+		if (!rec || rec.state === "inactive") return Promise.resolve(null);
+		return new Promise((resolve) => {
+			rec.onstop = () => {
+				const blob = new Blob(this.rec_chunks, { type: rec.mimeType });
+				if (!blob.size) return resolve(null);
+				const reader = new FileReader();
+				reader.onload = () => resolve(String(reader.result).split(",")[1] || null);
+				reader.onerror = () => resolve(null);
+				reader.readAsDataURL(blob);
+			};
+			rec.stop();
+		});
+	}
+
+	release() {
+		this.timers.forEach((t) => clearTimeout(t) || clearInterval(t));
+		clearTimeout(this.end_check);
+		window.removeEventListener("pagehide", this.on_hide);
+		try {
+			this.ws && this.ws.close(1000);
+		} catch (e) {
+			// allaqachon yopilgan
+		}
+		this.mic && this.mic.getTracks().forEach((t) => t.stop());
+		this.stop_playback();
+	}
+
+	async stop(sabab, xato = null, quiet = false) {
+		// quiet: server allaqachon yakunlagan (boshqa oynadan to'xtatildi) yoki sinov umuman boshlanmadi
+		if (this.closed) return;
+		this.closed = true;
+		this.release();
+		if (this.agent.gemini === this) this.agent.gemini = null;
+		if (this.agent.cur && this.agent.cur.name === this.name) this.agent.render_head();
+		if (xato && !this.ready) frappe.msgprint({ title: __("Gemini sinovi boshlanmadi"), message: aiq_esc(xato), indicator: "red" });
+		if (this.name && !quiet) {
+			const yozuv = await this.recording();
+			this.flush();
+			this.commit_usage();
+			await this.call("gemini_tugadi", {
+				name: this.name, sabab, xato, kirish_token: this.usage.kirish, chiqish_token: this.usage.chiqish,
+				yozuv, yozuv_ext: this.rec_ext,
+			}).catch(() => {});
+		}
+		this.ctx.close().catch(() => {});
+	}
+
+	beacon() {
+		// Sahifa yopildi: yozuvsiz yakun (keepalive so'rov sahifa yopilgandan keyin ham yetib boradi)
+		if (this.closed || !this.name) return;
+		this.closed = true;
+		this.release();
+		fetch(`/api/method/${AIQ_API}gemini_tugadi`, {
+			method: "POST", keepalive: true, credentials: "same-origin",
+			headers: { "Content-Type": "application/json", "X-Frappe-CSRF-Token": frappe.csrf_token },
+			body: JSON.stringify({ name: this.name, sabab: "Sahifa yopildi", kirish_token: this.usage.kirish, chiqish_token: this.usage.chiqish }),
+		}).catch(() => {});
 	}
 }

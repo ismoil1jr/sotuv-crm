@@ -30,6 +30,26 @@ Menyu: **Sotuv → Qo‘ng‘iroq AI agent**.
    chiqadi. Brauzer sinovi murojaatga **yozilmaydi**.
 3. Kalitsiz ko‘rish uchun — **🧪 Simulyatsiya** (soxta suhbat, ovoz o‘rnida signal).
 
+### Taqqoslash: Gemini bilan sinash (ixtiyoriy)
+
+OpenAI o‘zbek tilini rasman qo‘llamaydi, Google Gemini Live (`gemini-3.8-live`) esa qo‘llaydi. O‘zbekcha sifatini
+solishtirish uchun xuddi shu ko‘rsatma va asboblar bilan Gemini’ni brauzerda sinash mumkin.
+
+1. aistudio.google.com → **API Keys** → kalit yarating (`AIza…`). Gemini hisobida kredit bo‘lishi kerak
+   (Billing → Credit balance).
+2. **⚙ Sozlash** → «Gemini — o‘zbekcha sifatini taqqoslash uchun» → kalitni qo‘ying → **Saqlash**.
+   Ovozni o‘zgartirish mumkin: Kore, Aoede, Leda, Zephyr (ayol); Puck, Charon, Orus, Fenrir (erkak).
+3. **🎙 Gemini bilan sinash** → mijoz o‘rnida gapiring (**quloqchin bilan** — aks holda AI o‘z ovozini eshitib,
+   gapini bo‘lishi mumkin). Transkript, manzil, natija va yozuv (chap — siz, o‘ng — AI) OpenAI sinovidagidek chiqadi.
+
+Qanday ishlaydi: Gemini’da SIP va sideband yo‘q — brauzer Gemini’ga WebSocket bilan o‘zi ulanadi. API kalit
+brauzerga chiqmaydi: server bir martalik token yaratadi va ko‘rsatma hamda asboblarni tokenga qulflaydi.
+Asboblar (katalog, manzil, natija) serverda bajariladi. Bu faqat brauzer sinovi: telefon orqali Gemini uchun
+ochiq internetdagi server (Twilio Media Streams ↔ server ↔ Gemini) kerak bo‘ladi.
+
+Narx: ~$0.005/daq kirish + $0.018/daq chiqish (har navbatda butun suhbat qayta hisoblanadi — amalda
+~$0.05/daq atrofida). Taxminiy narx tokenlar bo‘yicha sahifada ko‘rinadi.
+
 ### 2-qadam: haqiqiy telefon qo‘ng‘irog‘i (Twilio)
 
 1. twilio.com’da ro‘yxatdan o‘ting va akkauntni **Upgrade** qiling (karta, kamida $20). Trial akkaunt faqat
