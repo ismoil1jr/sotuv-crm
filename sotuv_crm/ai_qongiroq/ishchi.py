@@ -16,7 +16,7 @@ import frappe
 from frappe import _
 from frappe.utils import cint, flt, get_datetime, now_datetime, nowdate
 
-from sotuv_crm.ai_qongiroq import korsatma, openai_live, qoidalar, simulyatsiya
+from sotuv_crm.ai_qongiroq import korsatma, openai_live, qoidalar, simulyatsiya, tahlil
 from sotuv_crm.ai_qongiroq.asboblar import Asboblar
 from sotuv_crm.ai_qongiroq.jarayon import Jarayon
 from sotuv_crm.ai_qongiroq.yozuv import Yozuvchi
@@ -323,6 +323,8 @@ def yakunla(name, j, c, session_id):
 		doc.reload()
 		if not (doc.simulyatsiya or doc.brauzer):
 			murojaatga_yoz(doc)
+		if doc.yozuv and not doc.simulyatsiya:  # brauzer sinovi ham: tekshirish uchun foydali
+			tahlil.navbatga_qoy(name)
 		frappe.db.commit()
 		frappe.publish_realtime("ai_qongiroq_holat", {"name": name, "holat": doc.holat, "tugadi": 1}, doctype=DT, docname=name)
 		list_update(name)

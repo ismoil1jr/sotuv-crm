@@ -144,6 +144,7 @@ class AIQongiroqAgent {
 		frappe.realtime.doctype_subscribe(AIQ_DT);
 		frappe.realtime.on("list_update", (d) => d && d.doctype === AIQ_DT && this.schedule_list());
 		frappe.realtime.on("ai_qongiroq_holat", (d) => this.on_holat(d));
+		frappe.realtime.on("ai_qongiroq_tahlil", (d) => this.is_cur(d) && this.open(d.name, false)); // Gemini tahlili tayyor
 		frappe.realtime.on("ai_qongiroq_gap", (d) => this.on_gap(d));
 		frappe.realtime.on("ai_qongiroq_asbob", (d) => this.on_asbob(d));
 		frappe.realtime.on("ai_qongiroq_ovoz", (d) => this.play(d));
@@ -378,6 +379,12 @@ class AIQongiroqAgent {
 				<div class="text-muted small">${__("Chap quloq — mijoz, o‘ng quloq — AI")}${d.yozuv_manba ? " · " + aiq_esc(d.yozuv_manba) : ""}</div>`
 				: `<div class="text-muted small">${AIQ_LIVE.includes(d.holat) ? __("Qo‘ng‘iroq tugagach paydo bo‘ladi") : __("Yozuv yo‘q")}</div>`}
 		</section>`;
+		// Gemini tahlili: qobiq — shu yerda, matnlar fill_tahlil'da textContent bilan (innerHTML'ga ma'lumot qo'yilmaydi)
+		const tahlil = d.tahlil_holat ? `<section class="aiq-card aiq-tahlil">
+			<div class="aiq-card-title">✨ ${__("Gemini xulosasi")} ${aiq_pill(d.tahlil_holat, { Tayyor: "green", Navbatda: "orange", Xato: "red" }[d.tahlil_holat])}</div>
+			<div class="aiq-note aiq-tahlil-xulosa"></div>
+			<div class="aiq-tahlil-gaplar"></div>
+		</section>` : "";
 		const jurnal = (d.jurnal || []).filter((j) => j.asbob || j.xato);
 		const journal = `<section class="aiq-card">
 			<div class="aiq-card-title">🤖 ${__("AI harakatlari")}</div>
@@ -396,8 +403,29 @@ class AIQongiroqAgent {
 			<div class="aiq-kv"><span>${__("Taxminiy narx")}</span><b>${d.narx ? "$" + Number(d.narx).toFixed(3) : "—"}</b></div>
 			<div class="aiq-kv"><span>${__("Session")}</span><b class="small">${aiq_esc(d.session_id || "—")}</b></div>
 		</section>`;
-		$side.html(manzil + natija + yozuv + journal + tech);
+		$side.html(manzil + natija + tahlil + yozuv + journal + tech);
+		this.fill_tahlil($side, d);
 		$side.find("[data-confirm]").on("click", () => this.confirm_dialog());
+	}
+
+	fill_tahlil($side, d) {
+		const $card = $side.find(".aiq-tahlil");
+		if (!$card.length) return;
+		if (d.tahlil_holat === "Navbatda") {
+			$card.find(".aiq-tahlil-xulosa").addClass("text-muted").text(__("Gemini tahlil qilmoqda…"));
+		} else if (d.tahlil_holat === "Xato") {
+			$card.find(".aiq-tahlil-xulosa").addClass("text-muted").text(d.tahlil_xato || __("Tahlil xatosi"));
+		} else {
+			$card.find(".aiq-tahlil-xulosa").text(d.tahlil_xulosa || "");
+		}
+		const $gaplar = $card.find(".aiq-tahlil-gaplar");
+		(d.tahlil_transkript || "").split("\n").filter(Boolean).forEach((line) => {
+			const i = line.indexOf(":");
+			const $row = $("<div class='aiq-kv'></div>");
+			$("<span></span>").text(i > 0 ? line.slice(0, i) : "").appendTo($row);
+			$("<b></b>").css("font-weight", "normal").text(i > 0 ? line.slice(i + 1).trim() : line).appendTo($row);
+			$gaplar.append($row);
+		});
 	}
 
 	log_text(j) {

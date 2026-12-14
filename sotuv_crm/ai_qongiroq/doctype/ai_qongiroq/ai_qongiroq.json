@@ -52,6 +52,11 @@
   "yozuv_manba",
   "transkript",
   "gaplar",
+  "tahlil_holat",
+  "tahlil_transkript",
+  "tahlil_xulosa",
+  "tahlil_model",
+  "tahlil_xato",
   "section_texnik",
   "session_id",
   "openai_soniya",
@@ -341,6 +346,37 @@
    "fieldtype": "Long Text",
    "label": "Gaplar (JSON)",
    "hidden": 1
+  },
+  {
+   "fieldname": "tahlil_holat",
+   "fieldtype": "Select",
+   "label": "Gemini tahlili holati",
+   "read_only": 1,
+   "options": "\nNavbatda\nTayyor\nXato"
+  },
+  {
+   "fieldname": "tahlil_transkript",
+   "fieldtype": "Long Text",
+   "label": "Gemini transkripti (mijoz / AI)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "tahlil_xulosa",
+   "fieldtype": "Small Text",
+   "label": "Gemini xulosasi",
+   "read_only": 1
+  },
+  {
+   "fieldname": "tahlil_model",
+   "fieldtype": "Data",
+   "label": "Gemini modeli",
+   "read_only": 1
+  },
+  {
+   "fieldname": "tahlil_xato",
+   "fieldtype": "Small Text",
+   "label": "Gemini tahlili xatosi",
+   "read_only": 1
   },
   {
    "fieldname": "section_texnik",

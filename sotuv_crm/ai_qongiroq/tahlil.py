@@ -1,0 +1,188 @@
+"""AI qo'ng'iroq yozuvini Gemini bilan tahlil qilish: kim nima dedi (transkript) va qisqa xulosa.
+
+yakunla() yozuvni saqlagach navbatga qo'yadi (tahlil_holat = «Navbatda» + fon ishi). Gemini bilan ishlash sotuv/stt.py
+bilan umumiy: sozlamalar, kalit, model + zaxira model, auto_models, xato xaritasi, kvota pauzasi.
+* 429 (kvota) — «Navbatda» qoladi, har 15 daqiqada navbat() qayta oladi;
+* boshqa xato — «Xato» + tahlil_xato (qo'lda: «Gemini tahlilini qayta ishga tushirish»);
+* «Tayyor» qayta tahlil qilinmaydi (force bo'lmasa); xulosa Murojaat izohiga bir marta yoziladi.
+Yozuv stereo: chap kanal — mijoz, o'ng — AI (yozuv.py). OpenAI jonli transkripti ishora sifatida beriladi.
+"""
+
+import json
+import os
+
+import frappe
+from frappe import _
+from frappe.utils import cint
+
+from sotuv_crm.sotuv import stt
+
+DT = "AI Qongiroq"
+ROLES = ("System Manager", "Marketplace Manager")
+MIME = "audio/wav"
+HINT_MAX = 6000
+IZOH = "🤖 AI qo‘ng‘iroq xulosasi (Gemini): {0}"
+
+PROMPT = """Bu — internet-do'kon AI sotuv agenti bilan mijoz o'rtasidagi telefon suhbatining STEREO yozuvi (O'zbekiston).
+CHAP kanal — "Mijoz" (mijoz ovozi), O'NG kanal — "AI" (sotuv agenti). Kanallarni aralashtirma.
+Asosiy til: o'zbek (lotin yozuvida); suhbat aralash (o'zbekcha-ruscha) bo'lishi mumkin.
+
+1. "gaplar" — suhbatni so'zma-so'z, vaqt tartibida yoz: har bir gap {{"kim": "Mijoz" yoki "AI", "matn": "..."}}.
+   O'zbekcha gaplar lotin yozuvida, ruscha gaplar ruscha — tarjima qilma. Eshitilmagan joy — "[eshitilmadi]".
+   O'zingdan hech narsa qo'shma.
+2. "xulosa" — o'zbek tilida 2–3 jumla: mijoz nima xohladi, natija nima bo'ldi (oladimi/yo'qmi, kelishilgan tovar, soni,
+   manzil, qayta qo'ng'iroq vaqti), keyingi qadam nima.
+   Suhbat bo'lmasa (jimlik, avtojavob, ovozli pochta) — faqat shuni yoz.
+
+Quyida AI agentning jonli transkripti (ishora). AI gaplari aniq — yaqqol xato bo'lmasa, aynan shundayicha qoldir.
+Mijoz gaplari ko'pincha noto'g'ri tushingan — ularni audiodan o'zing eshitib yoz.
+---
+{hint}
+---
+Faqat JSON qaytar."""
+
+SCHEMA = {
+	"type": "OBJECT",
+	"properties": {
+		"gaplar": {
+			"type": "ARRAY",
+			"items": {
+				"type": "OBJECT",
+				"properties": {"kim": {"type": "STRING", "enum": ["Mijoz", "AI"]}, "matn": {"type": "STRING"}},
+				"required": ["kim", "matn"],
+			},
+		},
+		"xulosa": {"type": "STRING"},
+	},
+	"required": ["gaplar", "xulosa"],
+}
+
+
+def _parse(data):
+	"""Gemini javobi -> {"gaplar": [...], "xulosa": str}. JSON bo'lmasa yoki bo'sh bo'lsa — SttError (qayta urinilmaydi)."""
+	try:
+		out = json.loads(stt.response_text(data))
+	except ValueError:
+		raise stt.SttError(_("Gemini JSON qaytarmadi")) from None
+	if not isinstance(out, dict) or not isinstance(out.get("gaplar", []), list):
+		raise stt.SttError(_("Gemini javobi noto‘g‘ri tuzilgan"))
+	gaplar = []
+	for g in out.get("gaplar") or []:
+		matn = str((g or {}).get("matn") or "").strip() if isinstance(g, dict) else ""
+		if matn:
+			gaplar.append({"kim": "AI" if str(g.get("kim")).strip().lower() == "ai" else "Mijoz", "matn": matn})
+	xulosa = str(out.get("xulosa") or "").strip()
+	if not gaplar and not xulosa:
+		raise stt.SttError(_("Gemini bo‘sh javob qaytardi"))
+	return {"gaplar": gaplar, "xulosa": xulosa}
+
+
+def sozlangan():
+	"""Gemini kaliti va modeli bormi (kvota pauzasi sanalmaydi — pauza tugagach navbat() oladi)."""
+	return not stt.blockers(pause=False)
+
+
+def navbatga_qoy(name):
+	"""yakunla() dan: yozuv saqlandi — Gemini tahlili navbatga. Sozlanmagan bo'lsa — hech narsa qilmaydi."""
+	if not sozlangan():
+		return False
+	frappe.db.set_value(DT, name, {"tahlil_holat": "Navbatda", "tahlil_xato": None}, update_modified=False)
+	frappe.enqueue("sotuv_crm.ai_qongiroq.tahlil.tahlil_qil", name=name, queue="long", timeout=600, enqueue_after_commit=True)
+	return True
+
+
+def navbat(limit=5):
+	"""Har 15 daqiqa: «Navbatda» qolganlar (kvota pauzasi, enqueue yo'qolgan). Kvota tugasa — to'xtaydi."""
+	if stt.blockers():
+		return 0
+	done = 0
+	for name in frappe.get_all(DT, filters={"tahlil_holat": "Navbatda", "yozuv": ["is", "set"]}, pluck="name",
+	                           order_by="creation desc", limit_page_length=cint(limit)):
+		result = tahlil_qil(name)
+		frappe.db.commit()
+		if result.get("pause"):
+			break
+		done += result.get("holat") == "tayyor"
+	return done
+
+
+def tahlil_qil(name, force=False):
+	"""Bitta qo'ng'iroq: WAV -> Gemini -> tahlil_* maydonlari. Qaytaradi: {"holat": "tayyor"|"xato"|"o'tkazildi", ["pause"]}."""
+	doc = frappe.get_doc(DT, name)
+	if doc.tahlil_holat == "Tayyor" and not force:
+		return {"holat": "o'tkazildi"}
+	if not doc.yozuv:
+		return _xato(doc, stt.SttError(_("Bu qo‘ng‘iroqda ovoz yozuvi yo‘q")))
+	key = stt.api_key()
+	if not key:
+		return _xato(doc, stt.SttError(_("Gemini API kalit kiritilmagan")))
+	try:
+		file = frappe.get_doc("File", {"file_url": doc.yozuv})
+		content = file.get_content()
+	except (frappe.DoesNotExistError, OSError):
+		return _xato(doc, stt.SttError(_("Yozuv fayli topilmadi")))
+	if isinstance(content, str):
+		content = content.encode()
+	if len(content) > stt.MAX_INLINE:
+		return _xato(doc, stt.SttError(_("Fayl juda katta ({0} MB)").format(round(len(content) / 1048576, 1))))
+
+	hint = (doc.transkript or "—")[:HINT_MAX]
+	try:
+		result, model = stt._ask(content, MIME, prompt=PROMPT.format(hint=hint), schema=SCHEMA, parse=_parse)
+	except stt.SttError as e:
+		return _xato(doc, e)
+
+	transkript = "\n".join(f"{g['kim']}: {g['matn']}" for g in result["gaplar"])
+	doc.db_set({
+		"tahlil_holat": "Tayyor", "tahlil_transkript": transkript, "tahlil_xulosa": result["xulosa"],
+		"tahlil_model": model, "tahlil_xato": None,
+	}, update_modified=False)
+	murojaatga_yoz(doc.name)
+	_xabar(doc.name, "Tayyor")
+	return {"holat": "tayyor", "model": model}
+
+
+def _xato(doc, error):
+	if error.pause:  # kvota — aybi yo'q: «Navbatda» qoladi, pauza tugagach navbat() qayta oladi
+		stt.set_pause()
+		doc.db_set({"tahlil_holat": "Navbatda", "tahlil_xato": str(error)[:500]}, update_modified=False)
+		return {"holat": "xato", "sabab": str(error), "pause": True}
+	doc.db_set({"tahlil_holat": "Xato", "tahlil_xato": str(error)[:500]}, update_modified=False)
+	_xabar(doc.name, "Xato")
+	return {"holat": "xato", "sabab": str(error)}
+
+
+def _xabar(name, holat):
+	frappe.publish_realtime("ai_qongiroq_tahlil", {"name": name, "tahlil_holat": holat}, doctype=DT, docname=name)
+
+
+def murojaatga_yoz(name):
+	"""Tayyor xulosa — Murojaat tarixiga izoh sifatida (bir marta; qayta tahlilda matn o'zgarmasa takrorlanmaydi)."""
+	murojaat, xulosa = frappe.db.get_value(DT, name, ["murojaat", "tahlil_xulosa"])
+	if not (murojaat and xulosa and frappe.db.exists("Murojaat", murojaat)):
+		return False
+	content = IZOH.format(xulosa)
+	if frappe.db.exists("Comment", {"reference_doctype": "Murojaat", "reference_name": murojaat,
+	                                "comment_type": "Comment", "content": content}):
+		return False
+	frappe.get_doc({
+		"doctype": "Comment", "comment_type": "Comment", "reference_doctype": "Murojaat", "reference_name": murojaat,
+		"content": content,
+	}).insert(ignore_permissions=True)
+	return True
+
+
+@frappe.whitelist(methods=["POST"])
+def qayta_ishga_tushir(name):
+	"""Forma tugmasi «Gemini tahlilini qayta ishga tushirish»: faqat admin; «Tayyor» bo'lsa ham qaytadan."""
+	frappe.only_for(ROLES)
+	doc = frappe.get_doc(DT, name)
+	doc.check_permission("write")
+	if not doc.yozuv:
+		frappe.throw(_("Bu qo‘ng‘iroqda ovoz yozuvi yo‘q"))
+	if not sozlangan():
+		frappe.throw("<br>".join(stt.blockers(pause=False)), title=_("Gemini sozlanmagan"))
+	doc.db_set({"tahlil_holat": "Navbatda", "tahlil_xato": None}, update_modified=False)
+	frappe.enqueue("sotuv_crm.ai_qongiroq.tahlil.tahlil_qil", name=name, force=True, queue="long", timeout=600,
+	               enqueue_after_commit=True)
+	return {"ok": True}

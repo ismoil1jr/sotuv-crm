@@ -75,8 +75,9 @@ def api_key():
 	)
 
 
-def blockers():
-	"""Avto transkripsiya nega ishlamayapti — sabablar (bo'sh ro'yxat = ishlayapti)."""
+def blockers(pause=True):
+	"""Avto transkripsiya nega ishlamayapti — sabablar (bo'sh ro'yxat = ishlayapti).
+	pause=False — kvota pauzasi sanalmaydi (faqat sozlama: AI yoqilgan, kalit, model)."""
 	cfg = settings()
 	out = []
 	if not cfg.ai_yoqilgan:
@@ -85,7 +86,7 @@ def blockers():
 		out.append(_("Gemini API kalit kiritilmagan (aistudio.google.com dan olinadi)"))
 	if not cfg.gemini_model:
 		out.append(_("Gemini model yozilmagan"))
-	until = frappe.cache.get_value(PAUSE_KEY)
+	until = frappe.cache.get_value(PAUSE_KEY) if pause else None
 	if until:
 		out.append(_("Gemini kvotasi tugagan — {0} gacha pauza").format(until))
 	return out
@@ -181,10 +182,15 @@ def transcribe(name, force=False):
 	return {"holat": "tayyor", "sozlar": len(transcript.split()), "model": model}
 
 
+def set_pause():
+	"""Kvota tugadi: quvur 1 soatga pauzaga tushadi (transkripsiya ham, AI qo'ng'iroq tahlili ham)."""
+	until = format_datetime(add_to_date(now_datetime(), hours=1), "HH:mm")
+	frappe.cache.set_value(PAUSE_KEY, until, expires_in_sec=3600)
+
+
 def _failed(doc, error):
 	if error.pause:
-		until = format_datetime(add_to_date(now_datetime(), hours=1), "HH:mm")
-		frappe.cache.set_value(PAUSE_KEY, until, expires_in_sec=3600)
+		set_pause()
 	doc.db_set(
 		{
 			"holat": "Xato" if not error.pause else "Yozuv bor",
@@ -197,10 +203,12 @@ def _failed(doc, error):
 	return {"holat": "xato", "sabab": str(error), "pause": error.pause}
 
 
-def _ask(content, mime):
+def _ask(content, mime, prompt=None, schema=None, parse=None):
 	"""Avval asosiy model, band/topilmasa — zaxira; ikkalasi ham topilmasa (nomi eskirgan) — kalitda bor eng yangi
 	flash modellari (auto_models). m4a (audio/mp4) qabul qilinmasa — audio/aac deb qayta.
-	Hammasi yiqilsa — har bir modelning o'z xatosi bilan (oxirgisinigina emas)."""
+	Hammasi yiqilsa — har bir modelning o'z xatosi bilan (oxirgisinigina emas).
+	prompt / schema / parse — boshqa vazifa (masalan AI qo'ng'iroq tahlili) uchun: ko'rsatma matni, responseSchema va
+	javobni o'qiydigan funksiya; berilmasa — transkripsiya."""
 	cfg = settings()
 	models = list(dict.fromkeys(m.strip() for m in (cfg.gemini_model, cfg.zaxira_model) if m and m.strip()))
 	if not models:
@@ -213,7 +221,7 @@ def _ask(content, mime):
 		i += 1
 		for kind in kinds:
 			try:
-				return _call(model, content, kind, cfg), model
+				return _call(model, content, kind, cfg, prompt, schema, parse), model
 			except SttError as e:
 				last = e
 				if e.mime:
@@ -265,16 +273,20 @@ def auto_models():
 	return flash + other
 
 
-def _call(model, content, mime, cfg):
+def _call(model, content, mime, cfg, prompt=None, schema=None, parse=None):
 	from sotuv_crm.telegram_bot import http  # faqat IPv4: IPv6 yo'li yo'q tarmoqda qotib qolmasin
 
+	if prompt is None:
+		prompt = PROMPT.format(lang=LANGS.get(cfg.stt_til or "uz", LANGS["uz"]))
 	body = {
 		"contents": [{"parts": [
-			{"text": PROMPT.format(lang=LANGS.get(cfg.stt_til or "uz", LANGS["uz"]))},
+			{"text": prompt},
 			{"inline_data": {"mime_type": mime, "data": base64.b64encode(content).decode()}},
 		]}],
 		"generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"},
 	}
+	if schema:
+		body["generationConfig"]["responseSchema"] = schema
 	try:
 		r = http.post(API.format(model=model), headers={"x-goog-api-key": api_key()}, json=body, timeout=300)
 	except requests.RequestException as e:
@@ -294,13 +306,18 @@ def _call(model, content, mime, cfg):
 		if r.status_code in (401, 403) or "API key" in message:
 			raise SttError(_("Gemini API kalit noto'g'ri yoki ruxsati yo'q: {0}").format(message))
 		raise SttError(_("Gemini xatosi ({0}): {1}").format(r.status_code, message), mime="mime" in message.lower())
-	return _parse(r.json())
+	return (parse or _parse)(r.json())
+
+
+def response_text(data):
+	"""Gemini javobining matni (``` o'ramasiz)."""
+	parts = ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
+	text = "".join(p.get("text", "") for p in parts).strip()
+	return re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
 
 
 def _parse(data):
-	parts = ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
-	text = "".join(p.get("text", "") for p in parts).strip()
-	text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
+	text = response_text(data)
 	try:
 		out = json.loads(text)
 	except ValueError:

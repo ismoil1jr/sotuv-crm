@@ -222,7 +222,7 @@ scheduler_events = {
 		# AI qo'ng'iroq: yangi murojaatlarga avtomatik qo'ng'iroq (sozlamada yoqilgan bo'lsa, ish vaqtida)
 		"* * * * *": ["sotuv_crm.sotuv.instagram.poll", "sotuv_crm.ai_qongiroq.avto.avtomatik"],
 		# Qo'ng'iroq yozuvlari: o'tkazib yuborilgan transkripsiyalar (AI) va saqlash muddati o'tgan fayllar
-		"*/15 * * * *": ["sotuv_crm.sotuv.stt.process_queue"],
+		"*/15 * * * *": ["sotuv_crm.sotuv.stt.process_queue", "sotuv_crm.ai_qongiroq.tahlil.navbat"],
 		# Instagram lead-formalari: webhook kelmay qolgan lidlar ham murojaat bo'lib tushadi (sotuv/meta.py)
 		# AI qo'ng'iroq: ishchisi o'lib qolgan qo'ng'iroqlar «Xato» bilan yopiladi
 		"*/10 * * * *": ["sotuv_crm.sotuv.meta.poll_leads", "sotuv_crm.ai_qongiroq.avto.osilib_qolganlar"],
