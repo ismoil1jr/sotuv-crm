@@ -128,6 +128,7 @@ def kontekst(doc, c):
 		"bugun": nowdate(),
 		"katalog": katalog,
 		"qoshimcha": c.get("qoshimcha_korsatma"),
+		"sotuvchi_ismi": c.get("sotuvchi_ismi"),
 	}
 
 

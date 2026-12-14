@@ -9,7 +9,8 @@ Hujjatlar (2026-11 tekshirilgan, aistudio.google.com/docs/live-api):
   berilib fieldMask bo'sh bo'lsa — setup to'liq tokendan olinadi;
 * ulanish: …v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=<token>;
 * ovoz: kirish 16 kHz PCM16, chiqish 24 kHz PCM16; o'zbek tili (uz) rasmiy ro'yxatda;
-* languageCode native audio modelda qo'llanmaydi — til ko'rsatmada qat'iy aytiladi.
+* languageCode (speechConfig) native audio modelda qo'llanmaydi — til ko'rsatmada qat'iy aytiladi;
+* realtimeInputConfig.automaticActivityDetection va inputAudioTranscription.languageCodes — API reference'da hujjatlangan.
 """
 
 import datetime
@@ -25,8 +26,16 @@ WS_URL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguag
 BILLING = "https://aistudio.google.com/billing"
 # Paid tier, $ / 1M token (audio): kirish 3, chiqish 12 (≈ $0.005 va $0.018 daqiqasiga)
 KIRISH_NARX, CHIQISH_NARX = 3.0, 12.0
-TIL = ("RESPOND IN UZBEK (Latin script). YOU MUST RESPOND UNMISTAKABLY IN UZBEK, "
-       "unless the customer speaks Russian — then respond in Russian.")
+TIL = ("RESPOND ONLY IN UZBEK (Latin script). Switch to Russian only if the customer clearly speaks full Russian "
+       "sentences (not a single word). NEVER speak Spanish, Italian, Portuguese, English or any other language. "
+       "If what you heard is unclear, very short or in another language (e.g. \"Hola\", \"tutti\"), treat it as "
+       "background noise: do not answer its content and do not switch language; ask once to repeat in Uzbek "
+       "(at most twice in a row), then continue with your previous question.")
+# Fon ovozlari va qisqa shovqin suhbatni ochmasin (aistudio.google.com/api-reference/live, 2026-12 tekshirilgan)
+VAD = {"automaticActivityDetection": {"startOfSpeechSensitivity": "START_SENSITIVITY_LOW",
+                                      "prefixPaddingMs": 300, "silenceDurationMs": 800}}
+# AudioTranscriptionConfig.languageCodes — BCP-47 ishora (API reference); bo'lmasa avtomatik aniqlash «Hola», «tutti» beradi
+KIRISH_TIL = ["uz", "ru"]
 
 
 class GeminiError(Exception):
@@ -80,7 +89,8 @@ def setup(cfg, ctx):
 		},
 		"systemInstruction": {"parts": [{"text": f"{korsatma.gemini_instructions(ctx)}\n\n{TIL}"}]},
 		"tools": [{"functionDeclarations": tools()}],
-		"inputAudioTranscription": {},
+		"realtimeInputConfig": VAD,
+		"inputAudioTranscription": {"languageCodes": KIRISH_TIL},
 		"outputAudioTranscription": {},
 	}
 

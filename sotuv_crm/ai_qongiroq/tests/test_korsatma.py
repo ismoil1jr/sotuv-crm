@@ -68,6 +68,7 @@ class TestPayload(unittest.TestCase):
 		item = self.payload()["session"]["input"][0]
 		self.assertEqual((item["type"], item["role"]), ("message", "developer"))
 		self.assertIn("Dilnoza", item["content"][0]["text"])
+		self.assertIn("virtual sotuv maslahatchisi", item["content"][0]["text"])
 
 	def test_browser_transport_is_webrtc_offer(self):
 		p = korsatma.session_payload(CFG, CTX, None, sdp="v=0 offer")
@@ -116,3 +117,41 @@ class TestE164(unittest.TestCase):
 
 if __name__ == "__main__":
 	unittest.main()
+
+
+class TestPersona(unittest.TestCase):
+	def all_texts(self, ctx=CTX):
+		s = korsatma.session_payload(CFG, ctx, "998901234567")["session"]
+		return [s["instructions"], s["delegation"]["responses"]["instructions"], korsatma.gemini_instructions(ctx)]
+
+	def test_salesperson_role_not_assistant(self):
+		greeting = korsatma.salom_matn(CTX)
+		self.assertNotIn("yordamchi", greeting.lower())
+		self.assertIn("virtual sotuv maslahatchisiman", greeting)
+		self.assertIn("ikki daqiqa", greeting)
+		for text in self.all_texts():
+			self.assertIn("sotuv maslahatchisi", text)
+		for text in (korsatma.live_instructions(CTX), korsatma.gemini_instructions(CTX)):
+			self.assertIn("«yordamchi» yoki «assistant» dema", text)  # faqat taqiq sifatida
+			self.assertIn("«aka», «opa» dema", text)
+
+	def test_seller_name_used_when_set(self):
+		ctx = {**CTX, "sotuvchi_ismi": "Dilshod"}
+		self.assertIn("men Dilshod, do‘konning virtual sotuv maslahatchisiman", korsatma.salom_matn(ctx))
+		self.assertIn("Dilshod", korsatma.gemini_instructions(ctx))
+		self.assertNotIn("men Dilshod", korsatma.salom_matn(CTX))
+
+	def test_sales_method_and_no_repetition_rules(self):
+		for text in (korsatma.live_instructions(CTX), korsatma.gemini_instructions(CTX)):
+			for needle in ("Qimmat", "O‘ylab ko‘raman", "Keyinroq", "bittami yoki ikkitami", "bitta mos qo‘shimcha",
+			               "ko‘pi bilan 2 marta", "ikki martadan ortiq so‘rama", "o‘ylab topma"):
+				self.assertIn(needle, text)
+
+	def test_uzbek_only_and_noise_rules(self):
+		for text in (korsatma.live_instructions(CTX), korsatma.gemini_instructions(CTX)):
+			self.assertIn("FAQAT o‘zbek tilida", text)
+			self.assertIn("to‘liq rus jumlalari", text)
+			self.assertIn("ispan, italyan, portugal", text)
+			self.assertIn("«Hola», «tutti», «¿Cómo?»", text)
+			self.assertIn("Kechirasiz, yaxshi eshitilmadi, qaytarib aytolasizmi?", text)
+			self.assertIn("ikki marta", text)

@@ -13,6 +13,7 @@ import math
 import time
 from array import array
 
+from sotuv_crm.ai_qongiroq import korsatma
 from sotuv_crm.ai_qongiroq.korsatma import _som
 from sotuv_crm.ai_qongiroq.manzil import tekshir
 
@@ -62,8 +63,7 @@ class Ssenariy:
 		ism = ctx.get("mijoz_ismi")
 		item = (ctx.get("katalog") or [None])[0]
 		tovar = ctx.get("tovar_nomi") or (item and item["nom"]) or "kitob"
-		salom = f"Assalomu alaykum{', ' + ism if ism else ''}! Men «{ctx.get('shop_name') or 'do‘kon'}» do‘konining AI yordamchisiman. " \
-		        f"Siz «{tovar}» bo‘yicha murojaat qoldirgan edingiz. Hozir gaplashishga qulaymi?"
+		salom = korsatma.salom_matn({**ctx, "tovar_nomi": tovar})
 		narx = (f"«{item['nom']}» hozir bor, narxi {_som(item.get('narx'))}. Nechta kerak bo‘ladi?" if item
 		        else "Narxini menejerimiz aniqlab beradi. Nechta kerak bo‘ladi?")
 		manzil1 = {"viloyat": "Toshkent shahri", "tuman": "Chilonzor tumani"}

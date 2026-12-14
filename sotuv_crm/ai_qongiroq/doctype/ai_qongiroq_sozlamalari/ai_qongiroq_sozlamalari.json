@@ -23,6 +23,7 @@
   "column_break_openai",
   "backend_model",
   "store",
+  "sotuvchi_ismi",
   "qoshimcha_korsatma",
   "section_gemini",
   "gemini_api_kalit",
@@ -160,6 +161,12 @@
    "label": "Yozuvni OpenAI’da ham saqlash (store)",
    "default": "1",
    "description": "Yoqilgan bo‘lsa, aniq stereo yozuv OpenAI’dan olinadi (loyihada storage yoqilgan bo‘lishi kerak). Bo‘lmasa yozuv sideband audio’dan yig‘iladi."
+  },
+  {
+   "fieldname": "sotuvchi_ismi",
+   "fieldtype": "Data",
+   "label": "Sotuvchi ismi (AI)",
+   "description": "Ixtiyoriy: AI shu ism bilan tanishtiradi (masalan, Dilshod)"
   },
   {
    "fieldname": "qoshimcha_korsatma",

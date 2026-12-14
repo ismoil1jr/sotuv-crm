@@ -60,12 +60,20 @@ class TestSetup(unittest.TestCase):
 		                 ["prebuiltVoiceConfig"]["voiceName"], "Puck")
 		self.assertEqual(self.setup_(gemini_model="models/gemini-x")["model"], "models/gemini-x")
 
+	def test_vad_ignores_noise_and_short_sounds(self):
+		vad = self.setup_()["realtimeInputConfig"]["automaticActivityDetection"]
+		self.assertEqual(vad, {"startOfSpeechSensitivity": "START_SENSITIVITY_LOW", "prefixPaddingMs": 300,
+		                       "silenceDurationMs": 800})
+
 	def test_instructions_and_both_transcriptions(self):
 		s = self.setup_()
 		text = s["systemInstruction"]["parts"][0]["text"]
 		self.assertIn("Dilnoza", text)
 		self.assertIn("UZBEK", text)  # rasmiy tavsiya: tilni ko'rsatmada qat'iy belgilash
-		self.assertEqual((s["inputAudioTranscription"], s["outputAudioTranscription"]), ({}, {}))
+		self.assertEqual(s["outputAudioTranscription"], {})
+		self.assertEqual(s["inputAudioTranscription"], {"languageCodes": ["uz", "ru"]})  # API reference: AudioTranscriptionConfig
+		self.assertIn("NEVER speak Spanish", text)
+		self.assertIn("background noise", text)
 		self.assertNotIn("thinkingConfig", json.dumps(s))  # 3.8 Live'da qo'llab-quvvatlanmaydi
 
 	def test_tools_are_gemini_schema(self):
