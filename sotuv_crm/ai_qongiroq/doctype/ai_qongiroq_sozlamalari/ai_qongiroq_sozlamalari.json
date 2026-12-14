@@ -32,6 +32,7 @@
   "gemini_ovoz",
   "gemini_eshitish",
   "gemini_stt_model",
+  "gemini_oqim_model",
   "section_sip",
   "twilio_account_sid",
   "twilio_auth_token",
@@ -219,6 +220,12 @@
    "label": "Gemini eshitish modeli",
    "default": "gemini-3.8-flash",
    "description": "«Aniq» rejimda mijoz gapini yozadigan model (generateContent)."
+  },
+  {
+   "fieldname": "gemini_oqim_model",
+   "fieldtype": "Data",
+   "label": "Gemini oqimli eshitish modeli",
+   "description": "«Aniq» rejimda mikrofonni jonli yozib boradigan model (bo‘sh = gemini-3.5-transcribe-live; «off» = o‘chirish, faqat gapni kesib yozish)."
   },
   {
    "fieldname": "section_sip",

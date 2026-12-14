@@ -155,7 +155,7 @@ class TestEndpoint(Base):
 		with mock.patch.object(gemini_live, "token", return_value="auth_tokens/y") as m:
 			r = api.gemini_boshlash(shop=self.shop)
 		self.assertEqual(r["eshitish"], "aniq")
-		self.assertNotIn("inputAudioTranscription", m.call_args.args[1])
+		self.assertNotIn("inputAudioTranscription", m.call_args_list[0].args[1])  # asosiy Live sessiya (birinchi token)
 		res, fake = self.ask(savol="Nechta kerak?")
 		self.assertEqual(res["matn"], "Ha, albatta")
 		self.assertEqual(res["model"], "gemini-3.1-flash-lite")
@@ -207,3 +207,51 @@ class TestEndpoint(Base):
 			r = api.gemini_boshlash(shop=self.shop)
 		self.assertEqual(r["eshitish"], "tez")
 		self.assertIn("inputAudioTranscription", m.call_args.args[1])  # «Tez» — avvalgi xatti-harakat
+
+
+class TestOqimEndpoint(Base):
+	"""gemini_boshlash «Aniq» rejimda ikkinchi bir martalik token (oqimli eshitish) qaytaradi; xato bo'lsa qo'ng'iroq to'xtamaydi."""
+
+	KEY = "AIza-test-key-0123456789"
+
+	def setUp(self):
+		super().setUp()
+		api.sozlamalarni_saqlash({"gemini_api_kalit": self.KEY})
+
+	def start(self, side_effect=None, **settings):
+		if settings:
+			api.sozlamalarni_saqlash(settings)
+		fake = mock.Mock(side_effect=side_effect or ["auth_tokens/main", "auth_tokens/oqim"])
+		with mock.patch.object(gemini_live, "token", fake):
+			r = api.gemini_boshlash(shop=self.shop)
+		return r, fake
+
+	def test_aniq_returns_second_token_with_locked_transcription_setup(self):
+		r, fake = self.start()
+		self.assertEqual(fake.call_count, 2)
+		self.assertEqual(r["token"], "auth_tokens/main")
+		self.assertEqual(r["oqim"], {"token": "auth_tokens/oqim", "url": gemini_live.WS_URL,
+		                             "setup": {"model": "models/gemini-3.5-transcribe-live"}, "model": "gemini-3.5-transcribe-live"})
+		self.assertIsNone(r["oqim_xato"])
+		locked = fake.call_args_list[1].args[1]
+		self.assertEqual(locked["generationConfig"]["responseModalities"], ["TEXT"])
+		self.assertEqual(locked["inputAudioTranscription"], {"languageCodes": ["uz"]})
+		self.assertNotIn(self.KEY, json.dumps(r))
+
+	def test_model_setting_is_used_and_saved(self):
+		r, fake = self.start(gemini_oqim_model="gemini-transcribe-live-1")
+		self.assertEqual(r["oqim"]["model"], "gemini-transcribe-live-1")
+		self.assertEqual(api.sozlamalar()["gemini_oqim_model"], "gemini-transcribe-live-1")
+
+	def test_off_and_tez_have_no_stream(self):
+		r, fake = self.start(side_effect=["auth_tokens/main"], gemini_oqim_model="off")
+		self.assertEqual((r["oqim"], r["oqim_xato"], fake.call_count), (None, None, 1))
+		r, fake = self.start(side_effect=["auth_tokens/main"], gemini_oqim_model="", gemini_eshitish=eshitish.TEZ)
+		self.assertEqual((r["oqim"], r["eshitish"], fake.call_count), (None, "tez", 1))
+
+	def test_stream_token_failure_keeps_the_call_and_reports_fallback(self):
+		r, fake = self.start(side_effect=["auth_tokens/main", gemini_live.GeminiError("Gemini xatosi (500): boom")])
+		self.assertEqual(r["token"], "auth_tokens/main")
+		self.assertIsNone(r["oqim"])
+		self.assertIn("gap kesib yoziladi", r["oqim_xato"])
+		self.assertNotEqual(frappe.db.get_value(DT, r["name"], "holat"), "Xato")

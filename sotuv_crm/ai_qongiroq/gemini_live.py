@@ -21,6 +21,11 @@ from sotuv_crm.ai_qongiroq import eshitish, korsatma
 
 DEFAULT_MODEL = "gemini-3.8-live"
 DEFAULT_VOICE = "Kore"
+# Oqimli eshitish (ASR): mikrofon uzluksiz yuboriladi, qisman (interimInputTranscription) va yakuniy
+# (inputTranscription + generationComplete) matn qaytadi. 2026-12-14 haqiqiy chaqiruvda tekshirilgan: bir martalik token
+# (auth_tokens + qulflangan setup) shu modellar bilan ishlaydi; gemini-transcribe-live-1 ba'zan yakuniy matnni qisqa beradi.
+DEFAULT_OQIM_MODEL = "gemini-3.5-transcribe-live"
+OQIM_OFF = ("off", "yoq", "yo‘q", "-")
 TOKEN_URL = "https://generativelanguage.googleapis.com/v1beta/auth_tokens"
 WS_URL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained"
 BILLING = "https://aistudio.google.com/billing"
@@ -101,6 +106,23 @@ def setup(cfg, ctx):
 	if not aniq:
 		out["inputAudioTranscription"] = {"languageCodes": KIRISH_TIL}
 	return out
+
+
+def oqim_model(cfg):
+	"""Sozlamadan oqimli eshitish modeli; None — o'chirilgan («off»)."""
+	m = ((cfg or {}).get("gemini_oqim_model") or DEFAULT_OQIM_MODEL).strip()
+	if m.lower() in OQIM_OFF:
+		return None
+	return m if m.startswith("models/") else f"models/{m}"
+
+
+def oqim_setup(cfg):
+	"""Transkripsiya sessiyasi setup'i (tokenga qulflanadi): faqat matn chiqishi, o'zbekcha eshitish. Ko'rsatma/asbob yo'q."""
+	m = oqim_model(cfg)
+	if not m:
+		return None
+	return {"model": m, "generationConfig": {"responseModalities": ["TEXT"]},
+	        "inputAudioTranscription": {"languageCodes": ["uz"]}}
 
 
 def mijoz_setup(full):

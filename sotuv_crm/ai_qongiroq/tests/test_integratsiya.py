@@ -274,8 +274,8 @@ class TestGemini(Base):
 		r, m = self.start(ism="Dilnoza")
 		self.assertEqual(r["token"], "auth_tokens/bir-martalik")
 		self.assertNotIn(self.KEY, json.dumps(r))
-		self.assertEqual(m.call_args.args[0], self.KEY)
-		self.assertIn("Dilnoza", json.dumps(m.call_args.args[1], ensure_ascii=False))  # ko'rsatma tokenga qulflanadi
+		self.assertEqual(m.call_args_list[0].args[0], self.KEY)
+		self.assertIn("Dilnoza", json.dumps(m.call_args_list[0].args[1], ensure_ascii=False))  # ko'rsatma tokenga qulflanadi
 		self.assertIn("Dilnoza", r["salom"])
 		self.assertTrue(r["url"].startswith("wss://"))
 		doc = frappe.get_doc(DT, r["name"])

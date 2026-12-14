@@ -121,6 +121,31 @@ class TestSetup(unittest.TestCase):
 		self.assertEqual(g.mijoz_setup(s), {"model": "models/gemini-3.8-live"})
 
 
+class TestOqimSetup(unittest.TestCase):
+	"""Oqimli eshitish (transkripsiya) sessiyasi: faqat matn, o'zbekcha, ko'rsatma/asbob/ovoz yo'q."""
+
+	def test_default_model_and_locked_fields(self):
+		s = g.oqim_setup({})
+		self.assertEqual(s["model"], "models/gemini-3.5-transcribe-live")
+		self.assertEqual(s["generationConfig"], {"responseModalities": ["TEXT"]})
+		self.assertEqual(s["inputAudioTranscription"], {"languageCodes": ["uz"]})
+		for k in ("systemInstruction", "tools", "outputAudioTranscription"):
+			self.assertNotIn(k, s)
+
+	def test_model_from_settings_and_off(self):
+		self.assertEqual(g.oqim_setup({"gemini_oqim_model": " gemini-transcribe-live-1 "})["model"], "models/gemini-transcribe-live-1")
+		self.assertEqual(g.oqim_setup({"gemini_oqim_model": "models/x"})["model"], "models/x")
+		for off in ("off", "OFF", "-", "yo‘q"):
+			self.assertIsNone(g.oqim_setup({"gemini_oqim_model": off}), off)
+
+	def test_token_locks_the_transcription_setup(self):
+		http = FakeHttp(Resp(200, {"name": "auth_tokens/oqim1"}))
+		setup = g.oqim_setup({})
+		self.assertEqual(g.token(KEY, setup, http=http, now=NOW), "auth_tokens/oqim1")
+		self.assertEqual(http.calls[0][2]["bidiGenerateContentSetup"], setup)
+		self.assertEqual(g.mijoz_setup(setup), {"model": "models/gemini-3.5-transcribe-live"})
+
+
 class TestToken(unittest.TestCase):
 	def test_one_time_token_locks_whole_setup(self):
 		http = FakeHttp(Resp(200, {"name": "auth_tokens/abc123", "uses": 1}))

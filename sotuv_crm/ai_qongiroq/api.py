@@ -288,10 +288,30 @@ def gemini_boshlash(murojaat=None, ism=None, shop=None):
 	except gemini_live.GeminiError as e:
 		ishchi._fail(doc.name, "Xato", str(e))
 		frappe.throw(frappe.utils.escape_html(str(e)), title=_("Gemini sessiyasi ochilmadi"))
+	oqim, oqim_xato = _oqim_token(c)
 	frappe.db.set_value(DT, doc.name, "boshlandi", now_datetime(), update_modified=False)
 	return {"name": doc.name, "token": token, "url": gemini_live.WS_URL, "setup": gemini_live.mijoz_setup(setup),
 	        "salom": korsatma.salom(ctx), "eshitish": eshitish.rejim(c), "maks_soniya": (cint(c.get("maks_daqiqa")) or 8) * 60,
-	        "vaqt_tugadi": VAQT_TUGADI}
+	        "vaqt_tugadi": VAQT_TUGADI, "oqim": oqim, "oqim_xato": oqim_xato}
+
+
+def _oqim_token(c):
+	"""«Aniq» rejimda ikkinchi bir martalik token — oqimli eshitish sessiyasi uchun. Ochilmasa qo'ng'iroq to'xtamaydi:
+	sahifa gapni kesib yozishga (gemini_eshit) o'tadi. Qaytaradi: (oqim yoki None, sahifaga ko'rsatiladigan xabar yoki None)."""
+	from sotuv_crm.ai_qongiroq import gemini_live
+
+	if eshitish.rejim(c) != "aniq":
+		return None, None
+	full = gemini_live.oqim_setup(c)
+	if not full:
+		return None, None
+	try:
+		token = gemini_live.token(c["gemini_api_kalit"], full)
+	except gemini_live.GeminiError as e:
+		frappe.log_error(title="Gemini oqimli eshitish tokeni", message=str(e))
+		return None, _("Oqimli eshitish ochilmadi — gap kesib yoziladi")
+	return {"token": token, "url": gemini_live.WS_URL, "setup": gemini_live.mijoz_setup(full),
+	        "model": full["model"].removeprefix("models/")}, None
 
 
 class _Store(ishchi.FrappeStore):
@@ -472,7 +492,7 @@ def _gemini_yakunla(doc, sabab=None, xato=None, kirish_token=0, chiqish_token=0,
 
 OCHIQ = ("yoqilgan", "rejim", "sinov_raqamlar", "avto_qongiroq", "maks_daqiqa", "live_model", "ovoz", "backend_model",
          "store", "qoshimcha_korsatma", "sip_host", "sip_port", "sip_login", "chiquvchi_raqam", "twilio_account_sid",
-         "gemini_model", "gemini_ovoz", "gemini_eshitish", "gemini_stt_model")
+         "gemini_model", "gemini_ovoz", "gemini_eshitish", "gemini_stt_model", "gemini_oqim_model")
 YASHIRIN = ("openai_api_kalit", "sip_parol", "twilio_auth_token", "gemini_api_kalit")
 
 
