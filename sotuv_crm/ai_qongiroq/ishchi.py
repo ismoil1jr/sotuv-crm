@@ -105,14 +105,17 @@ class Aloqa:
 
 def kontekst(doc, c):
 	"""AI uchun: do'kon, murojaat va katalog (sotuv/ig_ai.catalog — Instagram AI bilan bir xil manba)."""
-	shop = frappe.db.get_value("Shop", doc.shop, ["shop_name", "ig_ai_malumot"], as_dict=True) if doc.shop else None
+	from sotuv_crm.permissions import default_shop
+
+	shop_id = default_shop() or doc.shop  # yagona kompaniya profili
+	shop = frappe.db.get_value("Shop", shop_id, ["shop_name", "ig_ai_malumot"], as_dict=True) if shop_id else None
 	lead = frappe.db.get_value("Murojaat", doc.murojaat, ["tovar_nomi", "manba", "izoh"], as_dict=True) if doc.murojaat else None
 	katalog = []
-	if doc.shop:
+	if shop_id:
 		try:
 			from sotuv_crm.sotuv.ig_ai import catalog
 
-			katalog = catalog(doc.shop, hint=doc.tovar_nomi or (lead and lead.tovar_nomi))
+			katalog = catalog(shop_id, hint=doc.tovar_nomi or (lead and lead.tovar_nomi))
 		except Exception:
 			frappe.log_error(title="AI qo'ng'iroq: katalog olinmadi")
 	return {

@@ -1,8 +1,7 @@
 """Sotuv paneli (Desk → Sotuv paneli): do'konning sotuv menejeri murojaatlar bilan ishlaydi (sotuv/murojaat.py).
 
 Bu yerda umumiy qism:
-* _shop() — menejer qaysi do'kon bilan ishlaydi (permissions.get_user_shop); admin — Sotuv panelida tanlagan do'kon;
-* set_view_shop / shop_options — admin uchun do'kon tanlash (faqat o'z sessiyasida);
+* _shop() — «Asosiy do'kon» (permissions.default_shop); do'kon tanlash yo'q;
 * qayta qo'ng'iroq sanasi kelganda menejerga eslatma (remind_callbacks, har soat).
 
 Eski marketplace'dagi «Buyurtmalar» rejimi (saytdagi buyurtmalar, kuryer, majburiy tovar) CRM'da yo'q.
@@ -12,7 +11,7 @@ import frappe
 from frappe import _
 from frappe.utils import getdate, today
 
-from sotuv_crm.permissions import get_user_shop, is_admin, member_shop, set_admin_view_shop
+from sotuv_crm.permissions import require_default_shop
 
 ROLES = {"Shop Sales Manager", "Shop Seller", "System Manager", "Marketplace Manager"}
 RESULTS = ("Oladi", "Olmaydi", "Javob bermadi", "Keyinroq")
@@ -21,34 +20,10 @@ CHANNELS = ("Qo‘ng‘iroq", "SMS")
 
 
 def _shop(admin_optional=False):
-	# admin_optional: do'kon tanlamagan admin uchun xato emas, None (sahifa do'konni tanlashni so'raydi)
+	"""Sotuv paneli uchun do'kon: yagona kompaniya — «Asosiy do'kon» (menejer hech narsa tanlamaydi)."""
 	if not ROLES & set(frappe.get_roles()):
 		frappe.throw(_("Sotuv paneli faqat sotuv menejeri uchun"), frappe.PermissionError)
-	shop = get_user_shop() or member_shop()
-	if not shop and not (admin_optional and is_admin()):
-		frappe.throw(_("Siz hech qaysi do'konga biriktirilmagansiz"), frappe.PermissionError)
-	return shop
-
-
-@frappe.whitelist()
-def shop_options():
-	"""Admin: do'konlar ro'yxati (Sotuv panelida do'kon tanlash uchun) va hozir tanlangani."""
-	frappe.only_for(("System Manager", "Marketplace Manager"))
-	return {
-		"shops": frappe.get_all("Shop", fields=["name", "shop_name", "status"], order_by="shop_name asc"),
-		"current": get_user_shop(),
-	}
-
-
-@frappe.whitelist(methods=["POST"])
-def set_view_shop(shop: str | None = None):
-	"""Admin o'z akkauntida qolgan holda shu do'kon bilan ishlaydi (Sotuv paneli, ro'yxatlar). Belgi faqat shu
-	sessiyada turadi; bo'sh — barcha do'konlar."""
-	frappe.only_for(("System Manager", "Marketplace Manager"))
-	if shop and not frappe.db.exists("Shop", shop):
-		frappe.throw(_("Do'kon topilmadi"))
-	set_admin_view_shop(shop or None)
-	return shop or None
+	return require_default_shop()
 
 
 def remind_callbacks():

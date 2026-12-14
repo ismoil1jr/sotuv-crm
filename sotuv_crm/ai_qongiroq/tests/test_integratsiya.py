@@ -154,11 +154,11 @@ class TestTuzatishlar(Base):
 		with self.assertRaises(frappe.ValidationError):
 			api.boshlash(telefon="+9998011026", shop=self.shop, simulyatsiya=1)
 
-	def test_murojaat_shop_can_be_chosen_on_new_form(self):
-		# read_only + reqd bo'sh maydon yangi formada yashirin edi — «Do'kon is required», saqlab bo'lmasdi
+	def test_murojaat_shop_hidden_and_not_required_on_new_form(self):
+		# yagona kompaniya: do'kon formada ko'rinmaydi va majburiy emas (server «Asosiy do'kon»dan to'ldiradi)
 		df = frappe.get_meta("Murojaat").get_field("shop")
-		self.assertFalse(df.read_only)
-		self.assertIn("__islocal", df.read_only_depends_on or "")
+		self.assertTrue(df.hidden)
+		self.assertFalse(df.reqd)
 
 
 SID = "AC" + "0" * 32

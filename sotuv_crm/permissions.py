@@ -38,33 +38,18 @@ def is_admin(user=None):
 
 def get_user_shop(user=None):
 	"""Foydalanuvchi a'zo bo'lgan do'kon. Admin uchun — Sotuv panelida tanlangan do'kon
-	(faqat o'z sessiyasida, admin_view_shop), aks holda None (barcha do'konlar)."""
+	aks holda None."""
 	user = user or frappe.session.user
 	if user == "Guest":
 		return None
 	if is_admin(user):
-		return admin_view_shop() if user == frappe.session.user else None
+		return None
 	return frappe.db.get_value("Shop Member", {"user": user, "parenttype": "Shop"}, "parent")
 
 
 def member_shop(user=None):
 	"""A'zo bo'lgan do'kon — admin roli bo'lsa ham (masalan QA akkaunti: Marketplace Manager + do'kon xodimi)."""
 	return frappe.db.get_value("Shop Member", {"user": user or frappe.session.user, "parenttype": "Shop"}, "parent")
-
-
-def admin_view_shop():
-	"""Admin hozir qaysi do'kon bilan ishlayapti (sessiya ma'lumotida; fon vazifalariga ta'sir qilmaydi)."""
-	session = getattr(frappe.local, "session", None)
-	data = session.get("data") if session else None
-	return (data or {}).get("mp_view_shop")
-
-
-def set_admin_view_shop(shop):
-	"""Admin: shu sessiyada qaysi do'kon bilan ishlaydi (None — hammasi). sotuv/api.set_view_shop chaqiradi."""
-	session = frappe.local.session_obj
-	session.data.data.mp_view_shop = shop
-	session.update(force=True)
-	frappe.clear_cache(user=frappe.session.user)
 
 
 # Yopiq tizim: admin bo'lmagan foydalanuvchining do'koni bo'lmasa (masalan User formasida qo'lda rol berilgan,
@@ -79,30 +64,47 @@ def _no_shop_access(user=None):
 	return user != "Guest" and not is_admin(user) and not get_user_shop(user)
 
 
+# ---------------- Yagona kompaniya: «Asosiy do'kon» ----------------
+# Bu CRM bitta kompaniya uchun: foydalanuvchi do'kon tanlamaydi, `shop` maydoni yashirin va server tomonidan to'ladi.
+
+NO_DEFAULT_SHOP = "Sotuv sozlamalarida «Asosiy do‘kon»ni tanlang"
+
+
+def default_shop():
+	"""Asosiy do'kon: Sotuv sozlamalaridagi «Asosiy do'kon»; u bo'sh bo'lsa — yagona Shop; aks holda None.
+	Hamma joyda (yangi yozuvlar, AI, katalog) shu bitta funksiya ishlatiladi."""
+	shop = frappe.db.get_single_value("Sotuv Sozlamalari", "asosiy_dokon")
+	if shop and frappe.db.exists("Shop", shop):
+		return shop
+	shops = frappe.get_all("Shop", pluck="name", limit=2)
+	return shops[0] if len(shops) == 1 else None
+
+
+def require_default_shop():
+	shop = default_shop()
+	if not shop:
+		frappe.throw(_(NO_DEFAULT_SHOP))
+	return shop
+
+
+def fill_shop(doc, method=None):
+	"""before_validate: `shop` bo'sh bo'lsa — asosiy do'kon (qo'lda, Instagram, Meta, Google Sheets, telefoniya, AI navbat)."""
+	if not doc.get("shop"):
+		doc.shop = require_default_shop()
+
+
 # ---------------- Umumiy yordamchilar: `shop` maydoni bor DocType'lar ----------------
 
 
 def shop_query(doctype, user=None):
-	"""permission_query_conditions: `shop` maydoni bor DocType ro'yxati faqat foydalanuvchi do'koni bo'yicha.
-	Admin — cheklovsiz (Sotuv panelida do'kon tanlagan bo'lsa — o'sha do'kon), do'konsiz foydalanuvchi — hech narsa."""
-	if _no_shop_access(user):
-		return NOTHING
-	shop = get_user_shop(user)
-	if not shop or not doctype:
-		return ""
-	return "`tab{0}`.shop = {1}".format(doctype, frappe.db.escape(shop))
+	"""permission_query_conditions: yagona kompaniya — yozuvlar do'kon bo'yicha cheklanmaydi (eski boshqa
+	do'kon yozuvlari ham ko'rinadi). Rol huquqlarini Frappe o'zi tekshiradi."""
+	return ""
 
 
 def shop_has_permission(doc, ptype=None, user=None):
-	"""has_permission: `shop` maydoni bor yozuv — do'kon a'zosi faqat o'z do'koninikini, a'zo bo'lmagan (admin emas)
-	hech birini ko'rmaydi. Admin — standart qoidalar (hook faqat taqiqlay oladi)."""
-	user = user or frappe.session.user
-	if is_admin(user):
-		return True
-	shop = get_user_shop(user)
-	if not shop:
-		return False
-	return doc.is_new() or doc.get("shop") == shop
+	"""has_permission: do'kon bo'yicha taqiq yo'q (rol huquqlari standart)."""
+	return True
 
 
 # Eski nom (marketplace'da shunday atalgan)
@@ -220,11 +222,13 @@ def require_roles(*roles):
 
 
 def set_shop(doc, method=None):
-	shop = get_user_shop()
-	if shop:
-		doc.shop = shop
-	elif not doc.get("shop") and doc.doctype == "Item Price":
+	"""Item / Item Price: do'kon bo'sh bo'lsa — tovardan, bo'lmasa asosiy do'kon (xato bermaydi: ERPNext tovarlari ham bor)."""
+	if doc.get("shop"):
+		return
+	if doc.doctype == "Item Price":
 		doc.shop = frappe.db.get_value("Item", doc.item_code, "shop")
+	if not doc.get("shop"):
+		doc.shop = default_shop()
 
 
 def item_before_insert(doc, method=None):

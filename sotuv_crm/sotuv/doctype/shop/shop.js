@@ -11,18 +11,6 @@ frappe.ui.form.on("Shop", {
 	refresh(frm) {
 		if (frm.is_new()) return;
 
-		frm.add_custom_button(__("Murojaatlar"), () => frappe.set_route("List", "Murojaat", { shop: frm.doc.name }), __("Ko'rish"));
-		frm.add_custom_button(__("Tovarlar"), () => frappe.set_route("List", "Item", { shop: frm.doc.name }), __("Ko'rish"));
-
-		// Admin: shu do'kon bilan Sotuv paneli / Sotuv nazorati (faqat shu sessiyada; sotuv/api.set_view_shop)
-		if (frappe.user.has_role("System Manager") || frappe.user.has_role("Marketplace Manager")) {
-			frm.add_custom_button(__("Sotuv paneli (shu do'kon)"), () =>
-				frappe
-					.xcall("sotuv_crm.sotuv.api.set_view_shop", { shop: frm.doc.name })
-					.then(() => (window.location.href = "/desk/sotuv-paneli"))
-			);
-		}
-
 		sotuv_meta_buttons(frm);
 	},
 });

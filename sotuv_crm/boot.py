@@ -1,8 +1,8 @@
-"""Desk boot: do'kon a'zosiga (va do'kon tanlagan adminga) qaysi do'kon bilan ishlayotgani — frappe.boot.sotuv_shop.
+"""Desk boot: do'kon a'zosiga qaysi do'kon bilan ishlayotgani — frappe.boot.sotuv_shop.
 
 * boot_session — foydalanuvchi bo'yicha (Frappe keshlaydi): sotuvchi / sotuv menejeri / nazoratchi. Desktop'da faqat
   «Sotuv CRM» ikonkasi, u rolga qarab Sotuv paneli yoki Sotuv nazoratiga olib boradi.
-* extend_bootinfo — har sessiyada: admin Sotuv panelida do'kon tanlagan bo'lsa (permissions.admin_view_shop).
+* extend_bootinfo — admin uchun do'kon tanlash yo'q (yagona kompaniya).
 """
 
 import frappe
@@ -12,7 +12,7 @@ from sotuv_crm.permissions import (
 	SALES_ROLE,
 	SELLER_ROLE,
 	SUPERVISOR_ROLE,
-	admin_view_shop,
+	default_shop,
 	get_user_shop,
 	is_admin,
 	is_supervisor,
@@ -39,7 +39,7 @@ def _shop_boot(shop, admin_view=False):
 def boot_session(bootinfo):
 	if is_admin() or not CRM_ROLES & set(frappe.get_roles()):
 		return
-	shop = get_user_shop()
+	shop = get_user_shop() or default_shop()
 	if not shop:
 		return
 	bootinfo.sotuv_shop = _shop_boot(shop)
@@ -53,10 +53,6 @@ def boot_session(bootinfo):
 
 
 def extend_bootinfo(bootinfo):
-	if frappe.session.user == "Guest" or not is_admin():
-		return
-	shop = admin_view_shop()
-	if shop and frappe.db.exists("Shop", shop):
-		bootinfo.sotuv_shop = _shop_boot(shop, admin_view=True)
-	else:
+	"""Yagona kompaniya: admin do'kon tanlamaydi — boot'da sotuv_shop faqat CRM a'zosi uchun (boot_session)."""
+	if frappe.session.user != "Guest" and is_admin():
 		bootinfo.pop("sotuv_shop", None)

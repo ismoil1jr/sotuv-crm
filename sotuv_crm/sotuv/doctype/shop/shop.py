@@ -79,26 +79,14 @@ class Shop(Document):
 	def sync_member_permissions(self):
 		"""A'zolar ro'yxatiga qarab User Permission va rolni qo'shadi yoki olib tashlaydi.
 
-		User Permission (Shop = shu do'kon) bo'lgan foydalanuvchi `shop` maydoni bor
-		har qanday DocType'da faqat shu do'kon yozuvlarini ko'radi.
+		Yagona kompaniya: Shop / Warehouse bo'yicha User Permission ENDI yaratilmaydi (u boshqa do'kon yozuvlarini
+		yashirardi); eskilari setup.drop_shop_user_permissions o'chiradi.
 		"""
 		current = {m.user for m in self.members}
-		existing = set(
-			frappe.get_all("User Permission", filters={"allow": "Shop", "for_value": self.name}, pluck="user")
-		)
-
-		for user in current - existing:
-			for allow, value in (("Shop", self.name), ("Warehouse", self.warehouse)):
-				if value:
-					frappe.get_doc(
-						{
-							"doctype": "User Permission",
-							"user": user,
-							"allow": allow,
-							"for_value": value,
-							"is_default": 1,
-						}
-					).insert(ignore_permissions=True)
+		before = self.get_doc_before_save()
+		existing = {m.user for m in before.members} if before else set()
+		# Eski User Permission (Shop/Warehouse) qoldiqlari bu do'kon a'zolarida ham qolmasin
+		existing |= set(frappe.get_all("User Permission", filters={"allow": "Shop", "for_value": self.name}, pluck="user"))
 
 		# Sotuv menejer — faqat Sotuv paneli; Nazoratchi — faqat Sotuv nazorati; Ega / Menejer / Xodim — sotuvchi.
 		# Eski Kuryer / Upakovkachi a'zolariga CRM roli berilmaydi
@@ -115,8 +103,6 @@ class Shop(Document):
 			block_erpnext_modules(m.user)
 
 		for user in existing - current:
-			for allow, value in (("Shop", self.name), ("Warehouse", self.warehouse)):
-				frappe.db.delete("User Permission", {"user": user, "allow": allow, "for_value": value})
 			frappe.get_doc("User", user).remove_roles(*MEMBER_SYSTEM_ROLES)
 
 		frappe.clear_cache()

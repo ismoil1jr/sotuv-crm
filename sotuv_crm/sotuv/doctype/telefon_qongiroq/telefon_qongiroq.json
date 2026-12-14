@@ -8,7 +8,7 @@
  "name": "Telefon Qongiroq",
  "owner": "Administrator",
  "modified_by": "Administrator",
- "modified": "2026-10-31 10:00:00.000000",
+ "modified": "2026-12-14 12:05:00.000000",
  "links": [],
  "states": [],
  "row_format": "Dynamic",
@@ -149,9 +149,9 @@
    "fieldtype": "Link",
    "label": "Do'kon",
    "options": "Shop",
-   "read_only": 1,
    "search_index": 1,
-   "in_standard_filter": 1
+   "hidden": 1,
+   "read_only": 1
   },
   {
    "fieldname": "menejer",

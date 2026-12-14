@@ -16,7 +16,7 @@ from sotuv_crm.ai_qongiroq import ishchi, korsatma, qoidalar
 DT = ishchi.DT
 ROLES = {"System Manager", "Marketplace Manager", "Shop Sales Manager"}
 ADMIN_ROLES = {"System Manager", "Marketplace Manager"}
-LIST_FIELDS = ["name", "holat", "natija", "mijoz_ismi", "telefon", "murojaat", "shop", "boshlandi", "davomiyligi",
+LIST_FIELDS = ["name", "holat", "natija", "mijoz_ismi", "telefon", "murojaat", "boshlandi", "davomiyligi",
                "simulyatsiya", "avto", "brauzer", "provayder", "tasdiqlandi", "manzil_tasdiqlandi", "tovar_nomi", "soni", "narx", "creation"]
 VIEWS = ("jonli", "tasdiq", "bugun", "hammasi")
 SIM_PHONE = "998900000000"
@@ -103,9 +103,9 @@ def _json(value, default):
 
 
 def _user_shop():
-	from sotuv_crm.permissions import get_user_shop, member_shop
+	from sotuv_crm.permissions import default_shop
 
-	return get_user_shop() or member_shop()
+	return default_shop()
 
 
 @frappe.whitelist(methods=["POST"])
@@ -120,12 +120,9 @@ def boshlash(murojaat=None, telefon=None, ism=None, shop=None, simulyatsiya=0):
 		telefon, ism, shop = lead.normal_telefon or lead.telefon, lead.mijoz_ismi, lead.shop
 		tovar, tovar_nomi = lead.tovar, lead.tovar_nomi
 	else:
-		own = _user_shop()
-		if not _is_admin():
-			shop = own
-		shop = shop or own
+		shop = _user_shop()
 		if not shop and not sim:
-			frappe.throw(_("Do‘konni tanlang"))
+			frappe.throw(_("Sotuv sozlamalarida «Asosiy do‘kon»ni tanlang"))
 	if not telefon and sim:
 		telefon = SIM_PHONE
 	normal = qoidalar.raqam(telefon)
@@ -245,8 +242,7 @@ def _sinov_hujjati(murojaat=None, ism=None, shop=None, **extra):
 		lead.check_permission("read")
 		telefon, ism, shop, tovar, tovar_nomi = lead.normal_telefon or lead.telefon, lead.mijoz_ismi, lead.shop, lead.tovar, lead.tovar_nomi
 	else:
-		own = _user_shop()
-		shop = (shop if _is_admin() else None) or own
+		shop = _user_shop()
 	return frappe.get_doc({
 		"doctype": DT, "holat": "Navbatda", "murojaat": murojaat, "shop": shop, "mijoz_ismi": ism or _("Brauzer sinovi"),
 		"telefon": telefon, "tovar": tovar, "tovar_nomi": tovar_nomi, "boshlagan": frappe.session.user, "brauzer": 1, **extra,

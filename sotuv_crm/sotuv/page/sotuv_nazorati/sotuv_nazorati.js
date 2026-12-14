@@ -63,7 +63,7 @@
 		constructor(page) {
 			this.page = page;
 			const [from, to] = PRESETS.find((p) => p[0] === "month")[2]();
-			this.state = { from, to, preset: "month", shop: "", wait: "new" };
+			this.state = { from, to, preset: "month", wait: "new" };
 			this.page.set_secondary_action(__("Yangilash"), () => this.load(), "refresh");
 			this.make_filters();
 			this.$body = $(`<div class="mp-sn"></div>`).appendTo(page.main);
@@ -101,30 +101,16 @@
 			this.load();
 		}
 
-		make_shop_filter(shops) {
-			if (this.shop_field || !shops.length) return;
-			this.shop_field = this.page.add_field({
-				fieldname: "shop", label: __("Do'kon"), fieldtype: "Select", default: "",
-				options: [{ value: "", label: __("Barcha do'konlar") }, ...shops.map((s) => ({ value: s.name, label: s.shop_name || s.name }))],
-				change: () => {
-					const v = this.shop_field.get_value() || "";
-					if (v !== this.state.shop) { this.state.shop = v; this.load(); }
-				},
-			});
-			this.shop_field.$wrapper.addClass("mp-sn-filter mp-sn-filter--wide");
-		}
-
 		async load() {
 			if (!this.data) this.$body.html(`<div class="mp-sn-empty">${__("Yuklanmoqda…")}</div>`);
 			try {
 				this.data = await frappe.xcall("sotuv_crm.sotuv.nazorat.get_dashboard", {
-					from_date: this.state.from, to_date: this.state.to, shop: this.state.shop || null,
+					from_date: this.state.from, to_date: this.state.to,
 				});
 			} catch (e) {
 				this.$body.html(`<div class="mp-sn-empty">${__("Bu sahifa do‘kon egasi uchun.")}</div>`);
 				return;
 			}
-			if (this.data.is_admin && !frappe.boot.sotuv_shop) this.make_shop_filter(this.data.shops);
 			this.render();
 		}
 
@@ -133,7 +119,6 @@
 			this.$body.html(`
 				<div class="mp-sn-head">
 					<span class="mp-sn-head__title">${esc(d.from_date === d.to_date ? date_label(d.from_date) : `${date_label(d.from_date)} — ${date_label(d.to_date)}`)}</span>
-					<span class="mp-sn-tag">${esc(d.shop_name || (d.shop ? d.shop : __("Barcha do‘konlar")))}</span>
 				</div>
 				${this.now_html(d.waiting)}
 				<div class="mp-sn-kpis">

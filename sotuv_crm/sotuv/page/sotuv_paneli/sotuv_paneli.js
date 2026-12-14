@@ -44,8 +44,6 @@ class SotuvPaneli {
 		this.page.set_secondary_action(__("Yangilash"), () => this.load(), "refresh");
 		// Mijoz reklama formasisiz, to'g'ridan-to'g'ri qo'ng'iroq qilsa — menejer murojaatni o'zi qo'shadi (sotuv/murojaat.add_lead)
 		this.page.set_primary_action(__("Murojaat qo‘shish"), () => this.add_lead_dialog(), "add");
-		// Admin: qaysi do'kon bilan ishlashini shu yerda tanlaydi (faqat o'z sessiyasida — sotuv/api.set_view_shop)
-		if (mp_is_admin()) this.page.add_inner_button(__("Do‘konni tanlash"), () => this.pick_shop());
 		this.$body = $(`<div class="mp-sp"></div>`).appendTo(page.main);
 		this.inject_style();
 	}
@@ -57,7 +55,6 @@ class SotuvPaneli {
 			// Qaysi kundan qaysi kungacha kelganlari
 			dan: this.state.dan || null, gacha: this.state.gacha || null,
 		});
-		if (this.data.need_shop) return this.render_need_shop();
 		this.render();
 		if (this.state.open) this.open(this.state.open, false);
 	}
@@ -74,38 +71,9 @@ class SotuvPaneli {
 		return this._items;
 	}
 
-	// Admin hech qaysi do'konni tanlamagan: do'konni shu yerda tanlaydi
-	render_need_shop() {
-		this.$body.html(`<div class="mp-sp__empty text-muted">
-			<p>${__("Bu sahifa do‘kon uchun. Qaysi do‘kon murojaatlari bilan ishlashni tanlang.")}</p>
-			<button class="btn btn-primary btn-sm">${__("Do‘konni tanlash")}</button></div>`);
-		this.$body.find("button").on("click", () => this.pick_shop());
-	}
-
-	async pick_shop() {
-		const r = await frappe.xcall("sotuv_crm.sotuv.api.shop_options");
-		const d = new frappe.ui.Dialog({
-			title: __("Do‘konni tanlash"),
-			fields: [{
-				fieldname: "shop", fieldtype: "Select", label: __("Do‘kon"), reqd: 1, default: r.current || "",
-				options: r.shops.map((s) => ({ value: s.name, label: s.shop_name || s.name })),
-			}],
-			primary_action_label: __("Tanlash"),
-			primary_action: async (v) => {
-				await frappe.xcall("sotuv_crm.sotuv.api.set_view_shop", { shop: v.shop });
-				d.hide();
-				this._items = null;
-				Object.assign(this.state, { view: "yangi", open: null, q: "", dan: "", gacha: "" });
-				this.data = null;
-				this.load();
-			},
-		});
-		d.show();
-	}
-
 	render() {
 		const esc = frappe.utils.escape_html;
-		const { rows, counts, shop_name } = this.data;
+		const { rows, counts } = this.data;
 		const views = MP_LEAD_VIEWS.filter(([v]) => v !== "buyurtma_berdi" || counts[v]);
 		this.$body.html(`
 			<div class="mp-sp__top">
@@ -121,7 +89,6 @@ class SotuvPaneli {
 				${this.state.dan || this.state.gacha ? `<button class="btn btn-xs btn-default" data-dates-clear>✕ ${__("tozalash")}</button>` : ""}
 			</div>
 			${this.unknown_html(this.data.unknown_calls || [])}
-			<div class="mp-sp__shop text-muted small"><b>${esc(shop_name || "")}</b></div>
 			<div class="mp-sp__grid">
 				<div class="mp-sp__list">${rows.length ? rows.map((r) => this.lead_row(r)).join("") : `<div class="mp-sp__empty text-muted">${__("Bu bo‘limda murojaat yo‘q")}</div>`}</div>
 				<div class="mp-sp__card"><div class="mp-sp__empty text-muted">${__("Chapdan murojaatni tanlang")}</div></div>
@@ -249,7 +216,6 @@ class SotuvPaneli {
 		$card.html(`<div class="mp-sp__empty text-muted">${__("Yuklanmoqda…")}</div>`);
 		const [d, items] = await Promise.all([frappe.xcall("sotuv_crm.sotuv.murojaat.get_lead", { name }), this.lead_items()]);
 		if (this.state.open !== name) return;
-		if (d.need_shop) return this.render_need_shop();
 		this.lead = d;
 		$card.html(this.lead_card(d, items));
 		this.bind_lead_card($card, d);

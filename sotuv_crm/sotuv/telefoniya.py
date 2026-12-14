@@ -23,7 +23,7 @@ import frappe
 from frappe import _
 from frappe.utils import add_to_date, cint, convert_utc_to_system_timezone, get_datetime, now_datetime
 
-from sotuv_crm.permissions import get_user_shop
+from sotuv_crm.permissions import default_shop
 
 ALLOWED_ROLES = {"Shop Sales Manager", "Shop Seller", "System Manager", "Marketplace Manager"}
 # Mijoz raqami: ilova versiyasiga qarab maydon nomi har xil bo'lishi mumkin — birinchi to'ldirilgani olinadi
@@ -69,7 +69,7 @@ def ingest_call(**kwargs):
 
 	phone = next((str(form.get(k)).strip() for k in PHONE_KEYS if str(form.get(k) or "").strip()), "")
 	normal = normalize_phone(phone)
-	own_shop = get_user_shop()
+	own_shop = default_shop()
 	lead = _match_lead(normal, own_shop)
 	unknown = not lead and not cint(frappe.db.get_single_value("Telefoniya Sozlamalari", "hammasini_saqlash"))
 	if unknown and not own_shop:
@@ -127,7 +127,7 @@ def link_unknown_calls(shop, normal, murojaat=None, buyurtma=None, mijoz_ismi=No
 
 	names = set(calls or ())
 	if normal:
-		names |= set(frappe.get_all("Telefon Qongiroq", filters={"shop": shop, "notanish": 1, "normal_telefon": normal}, pluck="name"))
+		names |= set(frappe.get_all("Telefon Qongiroq", filters={"notanish": 1, "normal_telefon": normal}, pluck="name"))
 	values = {"notanish": 0}
 	if murojaat:
 		values["murojaat"] = murojaat
@@ -138,7 +138,7 @@ def link_unknown_calls(shop, normal, murojaat=None, buyurtma=None, mijoz_ismi=No
 	done = []
 	for name in names:
 		row = frappe.db.get_value("Telefon Qongiroq", name, ["shop", "normal_telefon"], as_dict=True)
-		if not row or row.shop != shop:
+		if not row:
 			continue
 		extra = {} if row.normal_telefon or not normal else {"normal_telefon": normal, "telefon": pretty_phone(normal)}
 		frappe.db.set_value("Telefon Qongiroq", name, {**values, **extra}, update_modified=False)
@@ -183,11 +183,11 @@ def _log_skipped(phone, form):
 
 
 def _match_lead(normal, shop):
-	"""Shu raqamdan kelgan oxirgi Instagram murojaati (menejer do'koni ichida)."""
-	if not normal or len(normal) < 9 or not shop:
+	"""Shu raqamdan kelgan oxirgi Instagram murojaati (yagona kompaniya — do'kon bo'yicha ajratilmaydi)."""
+	if not normal or len(normal) < 9:
 		return None
 	return frappe.db.get_value(
-		"Murojaat", {"normal_telefon": normal, "shop": shop}, ["name", "mijoz_ismi", "shop"], as_dict=True, order_by="creation desc"
+		"Murojaat", {"normal_telefon": normal}, ["name", "mijoz_ismi", "shop"], as_dict=True, order_by="creation desc"
 	)
 
 

@@ -16,12 +16,14 @@ SHOP_FIELD = {
 	"fieldtype": "Link",
 	"options": "Shop",
 	"search_index": 1,
-	"in_standard_filter": 1,
+	"hidden": 1,  # yagona kompaniya: foydalanuvchi do'konni ko'rmaydi (permissions.default_shop to'ldiradi)
+	"in_list_view": 0,
+	"in_standard_filter": 0,
 }
 
 CUSTOM_FIELDS = {
 	"Item": [
-		{**SHOP_FIELD, "insert_after": "item_group", "in_list_view": 1},
+		{**SHOP_FIELD, "insert_after": "item_group"},
 		{
 			# Instagram AI katalogi (sotuv/ig_ai.catalog) faqat shu belgilangan tovarlarni biladi
 			"fieldname": "is_published",
@@ -138,8 +140,7 @@ def after_migrate():
 	claim_modules()
 	create_custom_fields(CUSTOM_FIELDS, update=True)
 	setup_roles()
-	# Strict: shop maydoni bo'sh yozuvlar ham do'kon a'zosiga ko'rinmaydi
-	frappe.db.set_single_value("System Settings", "apply_strict_user_permissions", 1)
+	drop_shop_user_permissions()
 	from sotuv_crm.sotuv.murojaat import fill_tovar_ids
 
 	fill_tovar_ids()
@@ -147,6 +148,13 @@ def after_migrate():
 	from sotuv_crm.migratsiya import kochir_sozlamalar
 
 	kochir_sozlamalar()
+
+
+def drop_shop_user_permissions():
+	"""Yagona kompaniya: Shop / Warehouse bo'yicha User Permission eski boshqa-do'kon yozuvlarini a'zodan yashirardi."""
+	if frappe.db.exists("User Permission", {"allow": ["in", ["Shop", "Warehouse"]]}):
+		frappe.db.delete("User Permission", {"allow": ["in", ["Shop", "Warehouse"]]})
+		frappe.clear_cache()
 
 
 def claim_modules():

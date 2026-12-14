@@ -425,7 +425,6 @@ class AIQongiroqAgent {
 					description: __("Tanlansa — raqam, ism va tovar murojaatdan olinadi") },
 				{ fieldname: "telefon", fieldtype: "Data", label: __("Yoki telefon raqami"), depends_on: "eval:!doc.murojaat" },
 				{ fieldname: "ism", fieldtype: "Data", label: __("Mijoz ismi"), depends_on: "eval:!doc.murojaat" },
-				...(admin ? [{ fieldname: "shop", fieldtype: "Link", options: "Shop", label: __("Do‘kon (katalog shundan)"), depends_on: "eval:!doc.murojaat" }] : []),
 			],
 			primary_action_label: sim ? __("Boshlash") : __("Qo‘ng‘iroq qilish"),
 			primary_action: async (v) => {
@@ -458,7 +457,6 @@ class AIQongiroqAgent {
 				{ fieldname: "murojaat", fieldtype: "Link", options: "Murojaat", label: __("Murojaat (ixtiyoriy)"),
 					description: __("Tanlansa — AI shu mijoz va tovar haqida gapiradi") },
 				{ fieldname: "ism", fieldtype: "Data", label: __("Mijoz ismi"), depends_on: "eval:!doc.murojaat" },
-				...(admin ? [{ fieldname: "shop", fieldtype: "Link", options: "Shop", label: __("Do‘kon (katalog shundan)"), depends_on: "eval:!doc.murojaat" }] : []),
 			],
 			primary_action_label: __("🎙 Boshlash"),
 			primary_action: async (v) => {

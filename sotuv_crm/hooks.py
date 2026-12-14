@@ -158,7 +158,7 @@ extend_bootinfo = "sotuv_crm.boot.extend_bootinfo"
 # -----------
 # Permissions evaluated in scripted ways
 
-# Do'kon a'zosi faqat o'z do'koni yozuvlarini ko'radi (sotuv_crm/permissions.py)
+# Yagona kompaniya: do'kon bo'yicha cheklov yo'q (sotuv_crm/permissions.py); Shop ro'yxati faqat a'zoga o'z do'koni
 permission_query_conditions = {
 	"Shop": "sotuv_crm.permissions.shop_list_query",
 	"Item": "sotuv_crm.permissions.item_query",
@@ -199,6 +199,12 @@ doc_events = {
 		"validate": "sotuv_crm.sotuv.murojaat.item_tovar_id",
 	},
 	"Item Price": {"before_validate": "sotuv_crm.permissions.set_shop"},
+	# Yagona kompaniya: `shop` bo'sh bo'lsa «Asosiy do'kon» (Sotuv sozlamalari) qo'yiladi
+	"Murojaat": {"before_validate": "sotuv_crm.permissions.fill_shop"},
+	"Instagram Xabar": {"before_validate": "sotuv_crm.permissions.fill_shop"},
+	"AI Qongiroq": {"before_validate": "sotuv_crm.permissions.fill_shop"},
+	"Menejer Xulosasi": {"before_validate": "sotuv_crm.permissions.fill_shop"},
+	"Telefon Qongiroq": {"before_validate": "sotuv_crm.permissions.fill_shop"},
 }
 
 # Scheduled Tasks

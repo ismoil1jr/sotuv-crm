@@ -82,7 +82,6 @@ class TestOladiKelishuv(UnitTestCase):
 		name = self._lead()
 		data = m.get_leads(view="hammasi")
 		self.assertNotIn("need_shop", data)
-		self.assertEqual(data["shop"], self.shop)
 		self.assertIn(name, [r.name for r in data["rows"]])
 		self.assertNotIn("order_new", data)
 		card = m.get_lead(name)
@@ -90,15 +89,14 @@ class TestOladiKelishuv(UnitTestCase):
 		self.assertIn("deal_address", card)
 		self.assertNotIn("orders", card)
 
-	def test_lead_of_other_shop_is_forbidden(self):
+	def test_lead_of_other_shop_is_visible(self):  # yagona kompaniya: eski boshqa-do'kon murojaati yashirilmaydi
 		other = frappe.db.get_value("Shop", {"name": ["!=", self.shop]})
 		if not other:
 			self.skipTest("Boshqa do'kon yo'q")
 		frappe.set_user("Administrator")
 		name, _dup = m.save_lead(other, {"telefon": "+998 90 111 00 22", "ism": "Begona"})
 		frappe.set_user(self.member.user)
-		with self.assertRaises(frappe.PermissionError):
-			m.get_lead(name)
+		self.assertEqual(m.get_lead(name)["name"], name)
 
 
 class TestNazorat(UnitTestCase):
@@ -125,13 +123,13 @@ class TestNazorat(UnitTestCase):
 			price = _get_prices([item]).get(item) or 0
 			self.assertAlmostEqual(s["revenue"] - before["revenue"], price * 2)
 
-	def test_supervisor_sees_own_shop_only(self):
+	def test_supervisor_sees_all_leads(self):
 		member = _member("Nazoratchi")
 		if not member:
 			self.skipTest("Nazoratchi yo'q")
 		frappe.set_user(member.user)
 		d = nazorat.get_dashboard(shop=frappe.db.get_value("Shop", {"name": ["!=", member.parent]}))
-		self.assertEqual(d["shop"], member.parent)
+		self.assertNotIn("shop", d)
 		self.assertFalse(d["is_admin"])
 
 	def test_sales_manager_cannot_open_dashboard(self):
@@ -156,20 +154,16 @@ class TestPermissions(UnitTestCase):
 		self.assertEqual(permissions.get_user_shop(), member.parent)
 		self.assertEqual(permissions.member_shop(), member.parent)
 		self.assertFalse(permissions.is_admin())
-		cond = permissions.shop_query("Murojaat")
-		self.assertIn("`tabMurojaat`.shop", cond)
-		self.assertIn(member.parent, cond)
+		self.assertEqual(permissions.shop_query("Murojaat"), "")  # do'kon bo'yicha cheklov yo'q
 		self.assertTrue(permissions.shop_has_permission(_Doc(shop=member.parent)))
-		self.assertFalse(permissions.shop_has_permission(_Doc(shop="boshqa-dokon")))
-		self.assertTrue(permissions.shop_has_permission(_Doc(shop="boshqa-dokon", new=True)))  # yangi yozuv — shop o'zi qo'yiladi
+		self.assertTrue(permissions.shop_has_permission(_Doc(shop="boshqa-dokon")))
 
-	def test_user_without_shop_sees_nothing(self):
-		# Do'kon roli bor, lekin hech qaysi do'konga biriktirilmagan foydalanuvchi — hech narsa ko'rmaydi
+	def test_user_without_shop_is_not_filtered(self):
 		from unittest.mock import patch
 
 		with patch.object(permissions, "get_user_shop", return_value=None), patch.object(permissions, "is_admin", return_value=False):
-			self.assertEqual(permissions.shop_query("Murojaat", user="kimdir@test.uz"), permissions.NOTHING)
-			self.assertFalse(permissions.shop_has_permission(_Doc(shop="x"), user="kimdir@test.uz"))
+			self.assertEqual(permissions.shop_query("Murojaat", user="kimdir@test.uz"), "")
+			self.assertTrue(permissions.shop_has_permission(_Doc(shop="x"), user="kimdir@test.uz"))
 
 
 class _Doc(frappe._dict):

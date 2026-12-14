@@ -58,13 +58,10 @@ def get_dashboard(from_date: str | None = None, to_date: str | None = None, shop
 	summary.update(_response_time(leads, calls))
 
 	return {
-		"shop": shop,
-		"shop_name": frappe.db.get_value("Shop", shop, "shop_name") if shop else None,
 		"from_date": str(start),
 		"to_date": str(end),
 		"days": days,
 		"is_admin": _is_admin(),
-		"shops": _shop_options() if _is_admin() else [],
 		"summary": summary,
 		"states": _states(leads),
 		"series": _series(leads, start, end),
@@ -90,22 +87,16 @@ def _pct(cur, prev):
 	return round((flt(cur) - flt(prev)) * 100 / flt(prev), 1)
 
 
-def _shop_options():
-	return frappe.get_all("Shop", fields=["name", "shop_name"], order_by="shop_name asc")
-
-
 def _scope(shop):
-	"""Admin — tanlagan do'kon (yoki do'kon panelidagi do'kon, yoki hammasi). Do'kon a'zosi — faqat o'z do'koni va
-	faqat Ega / Menejer / Nazoratchi bo'lsa: Xodim, sotuv menejeri, kuryer bu sahifani ochmaydi."""
+	"""Yagona kompaniya: ma'lumot do'kon bo'yicha ajratilmaydi (None — hammasi). Admin — hamma narsa; boshqalar —
+	faqat Ega / Menejer / Nazoratchi a'zo (Xodim, sotuv menejeri, kuryer bu sahifani ochmaydi)."""
 	if _is_admin():
-		if shop and not frappe.db.exists("Shop", shop):
-			frappe.throw(_("Do'kon topilmadi"))
-		return shop or get_user_shop() or None
+		return None
 	own = get_user_shop()
 	role = own and frappe.db.get_value("Shop Member", {"parent": own, "parenttype": "Shop", "user": frappe.session.user}, "role")
 	if role not in OWNER_ROLES:
 		frappe.throw(_("Sotuv nazorati faqat do'kon egasi, menejeri va nazoratchisi uchun"), frappe.PermissionError)
-	return own
+	return None
 
 
 def _shop_filter(shop):

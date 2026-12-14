@@ -29,7 +29,7 @@ from frappe import _
 from frappe.rate_limiter import rate_limit
 from frappe.utils import add_to_date, cint, get_url, getdate, now_datetime, today
 
-from sotuv_crm.permissions import COURIER_MEMBERS, PACKER_MEMBERS
+from sotuv_crm.permissions import COURIER_MEMBERS, PACKER_MEMBERS, require_default_shop
 from sotuv_crm.sotuv.telefoniya import link_unknown_calls, normalize_phone, pretty_phone
 
 RESULTS = ("Oladi", "Olmaydi", "Javob bermadi", "Keyinroq")
@@ -135,6 +135,7 @@ def save_lead(shop, data, asked=None):
 	"""Bitta murojaat: data — tekis lug'at (kalitlar kichik harfda, KEYS bo'yicha o'qiladi), asked — tovar kodi yoki nomi.
 	SMM havolasi (qabul) va Meta lead webhook'i (sotuv/meta.py) shu yerdan yozadi. Qaytaradi: (nomi, dublikatmi)."""
 	# Meta jadvalga/CSV'ga "p:+998901234567" va "l:1234567890" ko'rinishida yozadi
+	shop = shop or require_default_shop()
 	phone = re.sub(r"^p:\s*", "", _pick(data, "telefon"))
 	normal = normalize_phone(phone)
 	if not normal or len(normal) < 9:
@@ -451,7 +452,7 @@ STATUS_VIEWS = {"oladi": "Oladi", "keyinroq": "Keyinroq", "javob_bermadi": "Javo
 
 
 def _filters(view, shop):
-	base = {"shop": shop}
+	base = {}  # yagona kompaniya: do'kon bo'yicha filtr yo'q (eski boshqa-do'kon yozuvlari ham ko'rinadi)
 	if view in STATUS_VIEWS:
 		return {**base, "holat": STATUS_VIEWS[view]}
 	if view == "yangi":
@@ -469,8 +470,6 @@ def get_leads(view: str = "yangi", q: str | None = None, dan: str | None = None,
 	from sotuv_crm.sotuv.api import _shop
 
 	shop = _shop(admin_optional=True)
-	if not shop:
-		return {"need_shop": True}
 	filters = _filters(view, shop)
 	if dan or gacha:
 		filters["creation"] = ["between", [f"{getdate(dan) if dan else '2000-01-01'} 00:00:00", f"{getdate(gacha) if gacha else today()} 23:59:59"]]
@@ -497,26 +496,26 @@ def get_leads(view: str = "yangi", q: str | None = None, dan: str | None = None,
 	phones = list({r.normal_telefon for r in rows if r.normal_telefon})
 	if phones:
 		for c in frappe.get_all(
-			"Telefon Qongiroq", filters={"shop": shop, "normal_telefon": ["in", phones]},
+			"Telefon Qongiroq", filters={"normal_telefon": ["in", phones]},
 			fields=["normal_telefon", {"COUNT": "*", "as": "n"}], group_by="normal_telefon",
 		):
 			calls[c.normal_telefon] = c.n
 	for r in rows:
 		r.calls = calls.get(r.normal_telefon, 0)
 	counts = {v: frappe.db.count("Murojaat", _filters(v, shop)) for v in ("yangi", "bugun", "jarayonda", "hammasi")}
-	by_status = dict(frappe.get_all("Murojaat", filters={"shop": shop}, fields=["holat", {"COUNT": "*", "as": "n"}],
+	by_status = dict(frappe.get_all("Murojaat", fields=["holat", {"COUNT": "*", "as": "n"}],
 	                                group_by="holat", as_list=True))
 	counts.update({v: by_status.get(holat, 0) for v, holat in STATUS_VIEWS.items()})
-	return {"shop": shop, "shop_name": frappe.db.get_value("Shop", shop, "shop_name"), "rows": rows, "counts": counts,
-	        "unknown_calls": _unknown_calls(shop)}
+	return {"rows": rows, "counts": counts,
+	        "unknown_calls": _unknown_calls()}
 
 
-def _unknown_calls(shop):
+def _unknown_calls():
 	"""Murojaatlarda yo'q raqam bilan bo'lgan qo'ng'iroqlar — faqat shu menejerniki, 24 soat (keyin o'chadi)."""
 	from sotuv_crm.sotuv.telefoniya import UNKNOWN_HOURS
 
 	rows = frappe.get_all(
-		"Telefon Qongiroq", filters={"shop": shop, "notanish": 1, "menejer": frappe.session.user},
+		"Telefon Qongiroq", filters={"notanish": 1, "menejer": frappe.session.user},
 		fields=["name", "telefon", "normal_telefon", "kontakt_ism", "yonalish", "boshlandi", "davomiyligi", "yozuv", "creation"],
 		order_by="boshlandi desc", limit_page_length=30,
 	)
@@ -551,11 +550,11 @@ def add_lead(telefon: str, ism: str | None = None, manzil: str | None = None, iz
 	calls = []
 	if qongiroq:
 		row = frappe.db.get_value("Telefon Qongiroq", qongiroq, ["shop", "menejer", "notanish"], as_dict=True)
-		if not row or row.shop != shop or (row.notanish and row.menejer != frappe.session.user):
+		if not row or (row.notanish and row.menejer != frappe.session.user):
 			frappe.throw(_("Bu qo'ng'iroq sizniki emas"), frappe.PermissionError)
 		calls.append(qongiroq)
 	full = " ".join((ism or "").split())[:140]
-	existing = frappe.db.get_value("Murojaat", {"shop": shop, "normal_telefon": normal}, "name", order_by="creation desc")
+	existing = frappe.db.get_value("Murojaat", {"normal_telefon": normal}, "name", order_by="creation desc")
 	if existing:
 		doc = frappe.get_doc("Murojaat", existing)
 		updates = {}
@@ -583,8 +582,6 @@ def add_lead(telefon: str, ism: str | None = None, manzil: str | None = None, iz
 
 def _lead(name, shop):
 	doc = frappe.get_doc("Murojaat", name)
-	if doc.shop != shop:
-		frappe.throw(_("Bu murojaat sizning do'koningizniki emas"), frappe.PermissionError)
 	# Patchgacha qo'lda yaratilgan murojaatda normal_telefon bo'sh bo'lishi mumkin — ochilganda to'ldiriladi
 	# (qo'ng'iroqlarni ulash va takroriy murojaatlar shu raqam bo'yicha)
 	if not doc.normal_telefon and doc.telefon:
@@ -604,21 +601,19 @@ def get_lead(name: str):
 	from sotuv_crm.sotuv.api import _shop
 
 	shop = _shop(admin_optional=True)
-	if not shop:
-		return {"need_shop": True}
 	doc = _lead(name, shop)
 	item = None
 	if doc.tovar:
 		row = frappe.db.get_value("Item", doc.tovar, ["name", "item_name", "image", "mp_tovar_id as tid"], as_dict=True) or {}
 		item = {**row, "price": _get_prices([doc.tovar]).get(doc.tovar), "url": item_url(shop, doc.tovar)}
 	calls = frappe.get_all(
-		"Telefon Qongiroq", filters={"shop": shop},
+		"Telefon Qongiroq",
 		or_filters=[["murojaat", "=", doc.name]] + ([["normal_telefon", "=", doc.normal_telefon]] if doc.normal_telefon else []),
 		fields=["name", "boshlandi", "yonalish", "davomiyligi", "yozuv", "menejer", "holat", "ai_xulosa", "transkript"],
 		order_by="boshlandi desc", limit_page_length=50,
 	)
 	logs = frappe.get_all(
-		"Menejer Xulosasi", filters={"shop": shop},
+		"Menejer Xulosasi",
 		or_filters=[["murojaat", "=", doc.name]] + ([["telefon", "=", doc.telefon]] if doc.telefon else []),
 		fields=["name", "creation", "buyurtma", "murojaat", "kanal", "natija", "izoh", "keyingi_qongiroq", "menejer"],
 		order_by="creation desc", limit_page_length=100,

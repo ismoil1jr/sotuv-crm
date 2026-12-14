@@ -4,6 +4,8 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "sb_kompaniya",
+  "asosiy_dokon",
   "sb_bot",
   "telegram_bot_token",
   "telegram_bot_username",
@@ -19,6 +21,18 @@
   "tovar_havola"
  ],
  "fields": [
+  {
+   "fieldname": "sb_kompaniya",
+   "fieldtype": "Section Break",
+   "label": "Kompaniya"
+  },
+  {
+   "fieldname": "asosiy_dokon",
+   "fieldtype": "Link",
+   "label": "Asosiy do‘kon",
+   "options": "Shop",
+   "description": "Bu CRM bitta kompaniya uchun: kompaniya ma'lumoti (Instagram AI va AI qo‘ng‘iroq uchun), katalog va barcha yangi yozuvlar shu do‘konga bog‘lanadi. Foydalanuvchilar do‘kon tanlamaydi."
+  },
   {
    "fieldname": "sb_bot",
    "fieldtype": "Section Break",
@@ -91,7 +105,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-11-20 01:00:00.000000",
+ "modified": "2026-12-14 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Sotuv",
  "name": "Sotuv Sozlamalari",
