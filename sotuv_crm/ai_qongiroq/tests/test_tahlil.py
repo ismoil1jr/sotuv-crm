@@ -200,6 +200,18 @@ class TestMurojaatIzohi(Base):
 		self.assertEqual(len(izohlar), 1)
 		self.assertIn("🤖 AI qo‘ng‘iroq xulosasi (Gemini): " + JAVOB["xulosa"], izohlar[0])
 
+	def test_summary_comment_is_html_escaped(self):
+		lead = frappe.db.get_value("Murojaat", {}, "name")
+		if not lead:
+			self.skipTest("Murojaat yo'q")
+		name = self.qongiroq(tahlil_holat="Navbatda", murojaat=lead)
+		javob = dict(JAVOB, xulosa='Mijoz <img src=x onerror="alert(1)"> dedi')
+		with mock.patch("sotuv_crm.telegram_bot.http.post", return_value=gemini_javob(javob)):
+			tahlil.tahlil_qil(name)
+		izoh = [c for c in self.izohlar(lead) if "Mijoz" in c and "dedi" in c][0]
+		self.assertNotIn("<img", izoh)
+		self.assertIn("&lt;img", izoh)
+
 	def test_no_lead_no_comment(self):
 		name = self.qongiroq(tahlil_holat="Navbatda")
 		self.run_tahlil_ok(name)

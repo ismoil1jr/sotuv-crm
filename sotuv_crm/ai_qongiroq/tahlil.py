@@ -161,7 +161,7 @@ def murojaatga_yoz(name):
 	murojaat, xulosa = frappe.db.get_value(DT, name, ["murojaat", "tahlil_xulosa"])
 	if not (murojaat and xulosa and frappe.db.exists("Murojaat", murojaat)):
 		return False
-	content = IZOH.format(xulosa)
+	content = IZOH.format(frappe.utils.escape_html(xulosa))
 	if frappe.db.exists("Comment", {"reference_doctype": "Murojaat", "reference_name": murojaat,
 	                                "comment_type": "Comment", "content": content}):
 		return False
