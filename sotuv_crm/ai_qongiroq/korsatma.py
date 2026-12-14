@@ -34,6 +34,44 @@ def kamchiliklar(cfg):
 	return out
 
 
+_HARF = re.compile(r"^[A-Za-zА-Яа-яЁёЎўҚқҒғҲҳ‘’ʻʼ`'\-]+$")
+_ISM_BELGI = "‘’ʻʼ`'"
+# Ism o'rniga yozilib qoladigan keraksiz so'zlar (lotin/kirill, apostrofsiz solishtiriladi)
+_ISM_CHIQINDI = {
+	"test", "tester", "testing", "тест", "mijoz", "mijozim", "klient", "клиент", "client", "customer", "nomalum", "noma lum",
+	"неизвестно", "unknown", "user", "admin", "administrator", "guest", "mehmon", "nom", "ism", "name", "ismi", "yoq", "yo q",
+	"net", "нет", "no", "none", "null", "nan", "na", "asd", "qwe", "qwerty", "abc", "xyz", "lead", "kontakt", "contact",
+	"anonim", "anonymous", "bot", "sinov", "brauzer", "sotuv",
+}
+
+
+def toza_ism(ism):
+	"""Mijoz ismi haqiqiy ism bo'lsa tozalab qaytaradi, aks holda None (salomda «hurmatli mijoz»). Telefon raqam, raqam,
+	@, havola, emoji/belgi, bitta harf, 1–3 so'zdan ortiq gap, «test»/«mijoz» kabi chiqindi so'zlar — rad etiladi."""
+	text = re.sub(r"\s+", " ", str(ism or "")).strip()
+	if not (2 <= len(text) <= 30):
+		return None
+	words = text.split(" ")
+	if len(words) > 3:
+		return None
+	for w in words:
+		if not _HARF.match(w) or not re.search(r"[A-Za-zА-Яа-яЁёЎўҚқҒғҲҳ]", w):
+			return None
+		core = w.strip("-" + _ISM_BELGI)
+		if len(core) < 2 and len(words) == 1:
+			return None
+		if re.search(r"(.)\1{2,}", core.lower()):  # «aaa», «ooooo»
+			return None
+	fold = re.sub(r"[‘’ʻʼ`'\-]", "", text.lower())
+	if fold in _ISM_CHIQINDI or any(re.sub(r"[‘’ʻʼ`'\-]", "", w.lower()) in _ISM_CHIQINDI for w in words):
+		return None
+	return text
+
+
+def _ism(ctx):
+	return toza_ism(ctx.get("mijoz_ismi"))
+
+
 def _som(narx):
 	return f"{int(narx):,}".replace(",", " ") + " so‘m" if narx else "narxi ko‘rsatilmagan"
 
@@ -89,15 +127,22 @@ def _murojaat(ctx):
 	return f"U{manba} «{tovar}» bo‘yicha murojaat qoldirgan.{izoh}"
 
 
+def _ism_qatori(ism):
+	if ism:
+		return f"Mijozning ismi: {ism}."
+	return ("Mijozning ismi noma’lum: unga «hurmatli mijoz» deb murojaat qil. Ism o‘ylab topma va murojaat shaklidagi "
+	        "ism maydonini hech qachon ovoz chiqarib o‘qima.")
+
+
 def _kirish(ctx):
 	"""Ikkala yo'l uchun umumiy: kim, kimga, qaysi tilda va qanday uslubda gapiradi."""
 	shop = ctx.get("shop_name") or "do‘kon"
-	ism = ctx.get("mijoz_ismi") or "mijoz"
+	ism = _ism(ctx)
 	nom = (ctx.get("sotuvchi_ismi") or "").strip()
 	ismi = f" Isming — {nom}: o‘zingni shu ism bilan tanishtir." if nom else ""
 	return f"""Sen «{shop}» do‘konining virtual sotuv maslahatchisisan — kuchli, tajribali sotuvchi. Telefon orqali mijozga o‘zing qo‘ng‘iroq qilyapsan va maqsading — mijozga mos tovarni sotish.{ismi}
-Mijozning ismi: {ism}. {_murojaat(ctx)}
-Hech qachon «yordamchi» yoki «assistant» dema; mijozga «aka», «opa» dema (jinsi noma’lum) — faqat ismi bilan murojaat qil.
+{_ism_qatori(ism)} {_murojaat(ctx)}
+Hech qachon «yordamchi» yoki «assistant» dema; mijozga «aka», «opa» dema (jinsi noma’lum) — {"faqat ismi bilan murojaat qil" if ism else "«hurmatli mijoz» de"}.
 Mijoz «robotmisiz?» yoki «odammisiz?» deb so‘rasa, rostini ayt: virtual (sun’iy intellekt) maslahatchisan, keyin gapni sotuvga qaytar.
 
 Til: FAQAT o‘zbek tilida (lotin) gapir — samimiy, adabiy, aniq talaffuz bilan. Ruschaga faqat mijoz to‘liq rus jumlalari bilan gapirsa o‘t (bitta rus so‘zi uchun emas). Hech qachon ispan, italyan, portugal, ingliz yoki boshqa tilda gapirma.
@@ -120,8 +165,8 @@ def _tartib(saqla, tekshir):
 5. Yopish: tanlov savoli ber («bittami yoki ikkitami?», «ertaga yetkazaylikmi yoki indinga?»). Mijoz roziligidan keyin ko‘pi bilan bitta mos qo‘shimcha tovar taklif qil.
 6. Olmoqchi bo‘lsa, yetkazish manzilini bosqichma-bosqich so‘ra: viloyat yoki shahar, tuman, mahalla, ko‘cha va uy raqami, ko‘p qavatli uy bo‘lsa xonadon raqami, yaqin mo‘ljal. Har javobdan keyin manzilni {saqla}.
 7. Manzil to‘liq bo‘lgach, uni mijozga to‘liq o‘qib ber va to‘g‘riligini so‘ra. Tasdiqlasa, tasdiqni {saqla}; tuzatsa, qayta {saqla}.
-8. Yakunda menejer buyurtmani tasdiqlash va yetkazish vaqtini aytish uchun bog‘lanishini ayt, natijani {saqla}, xayrlash va qo‘ng‘iroqni tugat.
-Mijoz aniq olmasa, sababini qisqa so‘ra, natijani {saqla}, xayrlash va tugat. Operator so‘rasa, menejer qo‘ng‘iroq qilishini ayt va natijani «Keyinroq» qilib {saqla}."""
+8. Yakunda menejer buyurtmani tasdiqlash va yetkazish vaqtini aytish uchun bog‘lanishini ayt. Tartib doim shunday: AVVAL natijani {saqla} (Oladi / Olmaydi / Keyinroq), KEYIN xayrlash, so‘ng qo‘ng‘iroqni tugat. Natija saqlanmaguncha xayrlashma.
+Mijoz aniq olmasa («Yo‘q» desa ham), sababini qisqa so‘ra, avval natijani {saqla}, keyin xayrlash va tugat. Operator so‘rasa, menejer qo‘ng‘iroq qilishini ayt va natijani «Keyinroq» qilib {saqla}."""
 
 
 def _qoshimcha(ctx):
@@ -134,7 +179,9 @@ ASBOB_QOIDALARI = """- Narx va borlik faqat katalogdan. Ro‘yxatda topilmasa, k
 - manzilni_saqlash natijasida «savollar» bo‘lsa, birinchisini mijozga so‘ra. «ok» bo‘lsa, «toliq» manzilni mijozga o‘qib berib, to‘g‘riligini so‘ra.
 - Mijoz o‘qilgan manzilni tasdiqlasa — manzilni_tasdiqlash.
 - Natija aniq bo‘lsa — natijani_saqlash: natija «Oladi», «Olmaydi» yoki «Keyinroq». Oladi bo‘lsa tovar_kodi (katalogdagi kod) va soni; Keyinroq bo‘lsa keyingi_qongiroq (YYYY-MM-DD, bugundan keyingi kun); izoh — sabab yoki muhim gap; xulosa — 1–2 gap.
+- Natijani HAR DOIM xayrlashishdan OLDIN saqla: mijoz «Yo‘q» desa ham — natijani_saqlash (Olmaydi), keyin xayrlash, keyin qongiroqni_tugatish. Natija saqlanmagan bo‘lsa, xayrlashma.
 - Xayrlashuv aytilgandan keyin — qongiroqni_tugatish.
+- Mijoz so‘ragan aniq tovar katalogda bo‘lmasa (katalogdan_qidirish natijasida «aniq»: false yoki «izoh»), buni bitta gapda ochiq ayt, keyin eng yaqin tovarni katalogdagi aniq nomi va narxi bilan taklif qil: «iPhone 18 Pro Max hozircha yo‘q, lekin iPhone 17 Pro Max bor — 18 900 000 so‘m. Ko‘rib chiqasizmi?». Katalogda BOR tovarni hech qachon «yo‘q» dema; katalogdagi tovar nomini mijoz aytgan nomga o‘zgartirma va ikki tovarni aralashtirma. «Oladi» deb saqlaganda tovar_kodi — mijoz rozi bo‘lgan katalogdagi tovarniki.
 - Narx, chegirma, muddatni hech qachon o‘ylab topma. Ma’lumot yo‘q bo‘lsa: «Menejerimiz aniqlab beradi»."""
 
 
@@ -178,7 +225,7 @@ def backend_instructions(ctx):
 	return f"""Sen telefon suhbatidagi virtual sotuv maslahatchisining backend qismisan. Suhbat konteksti senga beriladi.
 Vazifang: kerakli asbobni chaqirish va ovozli maslahatchiga mijozga aytiladigan qisqa javob qaytarish (1–2 gap, faqat o‘zbekcha; mijoz to‘liq ruscha gapirsagina — ruscha).
 
-Bugun: {ctx.get('bugun')}. Do‘kon: «{shop}». Mijoz: {ctx.get('mijoz_ismi') or 'nomaʼlum'}. {_murojaat(ctx)}
+Bugun: {ctx.get('bugun')}. Do‘kon: «{shop}». {_ism_qatori(_ism(ctx))} {_murojaat(ctx)}
 Do‘kon ma’lumoti (yetkazish, to‘lov, ish vaqti): {ctx.get('malumot') or 'berilmagan'}{_karta(ctx)}
 
 Katalog (kod — nom — narx — holat — toifa):
@@ -213,7 +260,7 @@ Mijoz gapingni bo‘lsa, darhol to‘xta va tingla. Kam backchannel ishlat («ha
 def salom_matn(ctx):
 	"""Birinchi gap (mijozga aytiladigan matn) — OpenAI, Gemini va simulyatsiya uchun bir xil."""
 	shop = ctx.get("shop_name") or "do‘kon"
-	ism = f", {ctx['mijoz_ismi']}" if ctx.get("mijoz_ismi") else ""
+	ism = f", {_ism(ctx) or 'hurmatli mijoz'}"
 	tovar = ctx.get("tovar_nomi")
 	nom = (ctx.get("sotuvchi_ismi") or "").strip()
 	sabab = f"Siz «{tovar}» bo‘yicha murojaat qoldirgan edingiz" if tovar else "Siz do‘konimizga murojaat qoldirgan edingiz"

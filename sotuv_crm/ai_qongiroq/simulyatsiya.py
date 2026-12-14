@@ -60,7 +60,7 @@ class Ssenariy:
 
 	def dialog(self):
 		ctx = self.ctx
-		ism = ctx.get("mijoz_ismi")
+		ism = korsatma.toza_ism(ctx.get("mijoz_ismi"))
 		item = (ctx.get("katalog") or [None])[0]
 		tovar = ctx.get("tovar_nomi") or (item and item["nom"]) or "kitob"
 		salom = korsatma.salom_matn({**ctx, "tovar_nomi": tovar})

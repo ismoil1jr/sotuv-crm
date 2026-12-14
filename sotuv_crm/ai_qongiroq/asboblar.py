@@ -4,6 +4,7 @@ bo'lishi, manzil to'liq bo'lishi, sana kelajakda bo'lishi shart. Frappe'ga bog'l
 """
 
 import datetime
+import re
 
 from sotuv_crm.ai_qongiroq import manzil
 from sotuv_crm.ai_qongiroq.korsatma import _som
@@ -12,6 +13,26 @@ QISMLAR = ("viloyat", "tuman", "mahalla", "kocha", "uy", "xonadon", "moljal")
 NATIJALAR = ("Oladi", "Olmaydi", "Keyinroq")
 MAKS = 140  # Data maydon uzunligi
 TOPILMADI = "Katalogda topilmadi — mijozga «Menejerimiz aniqlab beradi» deng."
+
+
+# Modelni bildiruvchi so'zlar: so'rovda bo'lsa, tovar nomida ham bo'lishi shart (raqamli so'zlar — «18», «s24», «128gb» — doim)
+_MODEL_SOZ = {"xl", "xxl", "xs", "pro", "max", "plus", "mini", "ultra", "lite", "fe", "se"}
+
+
+def _sozlar(text):
+	return re.findall(r"[^\W_]+", manzil._fold(text))
+
+
+def _farqli_belgilar(soz):
+	"""So'rovdagi model raqami/o'lcham kabi ajratuvchi so'zlar (bo'lmasa — bo'sh: tekshirishga hojat yo'q)."""
+	return [t for t in _sozlar(soz) if any(c.isdigit() for c in t) or t in _MODEL_SOZ]
+
+
+def _mos(farqli, nom):
+	"""Barcha ajratuvchi so'zlar tovar nomida bor bo'lsa — aniq mos («18» ≠ «17»)."""
+	tokens = set(_sozlar(nom))
+	joined = "".join(_sozlar(nom))
+	return all(t in tokens or (len(t) >= 3 and t in joined) for t in farqli)
 
 
 class Asboblar:
@@ -46,13 +67,33 @@ class Asboblar:
 		if not hits:
 			q = manzil._fold(soz)
 			tokens = [t for t in q.split() if len(t) >= 3]
+			# model raqami/o'lcham nomida bo'lmasa ham eng yaqini topilsin (aniq/aniq emasligini keyin belgilaymiz)
+			asosiy = [t for t in tokens if not any(c.isdigit() for c in t) and t not in _MODEL_SOZ]
+			tokens = asosiy or tokens
 			for item in self.katalog:
 				name, code = manzil._fold(item.get("nom")), manzil._fold(item.get("kod"))
 				if q and (q in name or q == code or (tokens and all(t in name for t in tokens))):
 					hits.append(item)
 		if not hits:
 			return {"topildi": [], "xabar": TOPILMADI}
-		return {"topildi": [self._korinish(i) for i in hits[:5]]}
+		items = [self._korinish(i) for i in hits[:5]]
+		farqli = _farqli_belgilar(soz)
+		if farqli:
+			for out in items:
+				if _mos(farqli, out["nom"]):
+					out["aniq"] = True
+				else:
+					out["aniq"] = False
+					out["izoh"] = f"So‘ralgan «{(soz or '').strip()}» katalogda yo‘q; eng yaqini shu: «{out['nom']}»"
+			items.sort(key=lambda o: not o["aniq"])  # aniq mosi birinchi (barqaror saralash)
+		else:
+			for out in items:
+				out["aniq"] = True
+		res = {"topildi": items}
+		if not any(o["aniq"] for o in items):
+			res["xabar"] = ("So‘ralgan aniq tovar katalogda yo‘q. Mijozga buni bitta gapda ayting, keyin eng yaqinini "
+			                "katalogdagi aniq nomi va narxi bilan taklif qiling.")
+		return res
 
 	def _bazadan(self, soz=None, kod=None):
 		"""Butun katalog (injektsiya qilingan qidiruv): topilganlar eslab qolinadi — natijani_saqlash ularni qabul qiladi."""

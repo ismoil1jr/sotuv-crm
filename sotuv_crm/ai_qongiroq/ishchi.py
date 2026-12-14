@@ -129,7 +129,7 @@ def kontekst(doc, c):
 	return {
 		"shop_name": shop and shop.shop_name,
 		"malumot": malumot(shop_id, fallback=shop and shop.ig_ai_malumot or ""),
-		"mijoz_ismi": doc.mijoz_ismi,
+		"mijoz_ismi": korsatma.toza_ism(doc.mijoz_ismi),
 		"tovar_nomi": tovar_nomi,
 		"tovar_karta": karta,
 		"manba": lead and lead.manba,
