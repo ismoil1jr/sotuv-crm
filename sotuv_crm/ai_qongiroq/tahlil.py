@@ -19,7 +19,8 @@ from sotuv_crm.sotuv import stt
 
 DT = "AI Qongiroq"
 ROLES = ("System Manager", "Marketplace Manager")
-MIME = "audio/wav"
+MIMES = {".webm": "audio/webm", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".mp4": "audio/mp4", ".m4a": "audio/mp4",
+         ".wav": "audio/wav", ".mp3": "audio/mp3"}
 HINT_MAX = 6000
 IZOH = "🤖 AI qo‘ng‘iroq xulosasi (Gemini): {0}"
 
@@ -77,9 +78,35 @@ def _parse(data):
 	return {"gaplar": gaplar, "xulosa": xulosa}
 
 
+def mime(url):
+	"""Yozuv faylining haqiqiy turi (kengaytmasi bo'yicha): webm/ogg/mp4/wav. Noma'lum bo'lsa — wav (OpenAI yozuvi)."""
+	return MIMES.get(os.path.splitext(url or "")[1].lower(), "audio/wav")
+
+
+def kalit():
+	"""Telefoniya Sozlamalari kaliti, bo'sh bo'lsa — AI Qongiroq Sozlamalari kaliti (brauzer sinovi ishlatadigan)."""
+	from frappe.utils.password import get_decrypted_password
+
+	return stt.api_key() or get_decrypted_password("AI Qongiroq Sozlamalari", "AI Qongiroq Sozlamalari", "gemini_api_kalit",
+	                                               raise_exception=False)
+
+
+def sabablar(pause=True):
+	"""Tahlil nega ishlamayapti. «AI yoqilgan» talab qilinmaydi (u menejer qo'ng'iroqlari STT'si uchun)."""
+	out = []
+	if not kalit():
+		out.append(_("Gemini API kalit kiritilmagan (AI Qongiroq Sozlamalari yoki Telefoniya Sozlamalari)"))
+	if not stt.settings().gemini_model:
+		out.append(_("Gemini model yozilmagan (Telefoniya Sozlamalari)"))
+	until = frappe.cache.get_value(stt.PAUSE_KEY) if pause else None
+	if until:
+		out.append(_("Gemini kvotasi tugagan — {0} gacha pauza").format(until))
+	return out
+
+
 def sozlangan():
 	"""Gemini kaliti va modeli bormi (kvota pauzasi sanalmaydi — pauza tugagach navbat() oladi)."""
-	return not stt.blockers(pause=False)
+	return not sabablar(pause=False)
 
 
 def navbatga_qoy(name):
@@ -93,7 +120,7 @@ def navbatga_qoy(name):
 
 def navbat(limit=5):
 	"""Har 15 daqiqa: «Navbatda» qolganlar (kvota pauzasi, enqueue yo'qolgan). Kvota tugasa — to'xtaydi."""
-	if stt.blockers():
+	if sabablar():
 		return 0
 	done = 0
 	for name in frappe.get_all(DT, filters={"tahlil_holat": "Navbatda", "yozuv": ["is", "set"]}, pluck="name",
@@ -113,7 +140,7 @@ def tahlil_qil(name, force=False):
 		return {"holat": "o'tkazildi"}
 	if not doc.yozuv:
 		return _xato(doc, stt.SttError(_("Bu qo‘ng‘iroqda ovoz yozuvi yo‘q")))
-	key = stt.api_key()
+	key = kalit()
 	if not key:
 		return _xato(doc, stt.SttError(_("Gemini API kalit kiritilmagan")))
 	try:
@@ -128,7 +155,7 @@ def tahlil_qil(name, force=False):
 
 	hint = (doc.transkript or "—")[:HINT_MAX]
 	try:
-		result, model = stt._ask(content, MIME, prompt=PROMPT.format(hint=hint), schema=SCHEMA, parse=_parse)
+		result, model = stt._ask(content, mime(doc.yozuv), prompt=PROMPT.format(hint=hint), schema=SCHEMA, parse=_parse, key=key)
 	except stt.SttError as e:
 		return _xato(doc, e)
 
@@ -184,7 +211,7 @@ def qayta_ishga_tushir(name):
 	if not doc.yozuv:
 		frappe.throw(_("Bu qo‘ng‘iroqda ovoz yozuvi yo‘q"))
 	if not sozlangan():
-		frappe.throw("<br>".join(stt.blockers(pause=False)), title=_("Gemini sozlanmagan"))
+		frappe.throw("<br>".join(sabablar(pause=False)), title=_("Gemini sozlanmagan"))
 	doc.db_set({"tahlil_holat": "Navbatda", "tahlil_xato": None}, update_modified=False)
 	frappe.enqueue("sotuv_crm.ai_qongiroq.tahlil.tahlil_qil", name=name, force=True, queue="long", timeout=600,
 	               enqueue_after_commit=True)

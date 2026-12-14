@@ -237,6 +237,11 @@ class TestGemini(Base):
 	def setUp(self):
 		super().setUp()
 		api.sozlamalarni_saqlash({"gemini_api_kalit": self.KEY})
+		from sotuv_crm.ai_qongiroq import tahlil
+
+		patcher = mock.patch.object(tahlil, "navbatga_qoy")  # haqiqiy fon ishi yaratilmasin
+		patcher.start()
+		self.addCleanup(patcher.stop)
 
 	def start(self, **kw):
 		with mock.patch.object(gemini_live, "token", return_value="auth_tokens/bir-martalik") as m:
@@ -302,6 +307,18 @@ class TestGemini(Base):
 		self.assertTrue(frappe.db.exists("File", {"file_url": doc.yozuv}))
 		self.assertGreater(doc.narx, 0)
 		self.assertEqual((doc.backend_kirish_token, doc.backend_chiqish_token), (12000, 30000))
+
+	def test_recording_is_queued_for_gemini_analysis(self):
+		from sotuv_crm.ai_qongiroq import tahlil
+
+		name = self.connected()
+		with mock.patch.object(tahlil, "navbatga_qoy") as q:
+			api.gemini_tugadi(name, sabab="AI tugatdi", yozuv=base64.b64encode(b"\x1aE\xdf\xa3 webm").decode())
+		q.assert_called_once_with(name)
+		name = self.connected()
+		with mock.patch.object(tahlil, "navbatga_qoy") as q:  # yozuvsiz yakun — tahlil kerak emas
+			api.gemini_tugadi(name, sabab="AI tugatdi")
+		q.assert_not_called()
 
 	def test_bad_tool_args_go_back_to_ai_as_error(self):
 		name = self.connected()

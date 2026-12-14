@@ -203,12 +203,12 @@ def _failed(doc, error):
 	return {"holat": "xato", "sabab": str(error), "pause": error.pause}
 
 
-def _ask(content, mime, prompt=None, schema=None, parse=None):
+def _ask(content, mime, prompt=None, schema=None, parse=None, key=None):
 	"""Avval asosiy model, band/topilmasa — zaxira; ikkalasi ham topilmasa (nomi eskirgan) — kalitda bor eng yangi
 	flash modellari (auto_models). m4a (audio/mp4) qabul qilinmasa — audio/aac deb qayta.
 	Hammasi yiqilsa — har bir modelning o'z xatosi bilan (oxirgisinigina emas).
 	prompt / schema / parse — boshqa vazifa (masalan AI qo'ng'iroq tahlili) uchun: ko'rsatma matni, responseSchema va
-	javobni o'qiydigan funksiya; berilmasa — transkripsiya."""
+	javobni o'qiydigan funksiya; berilmasa — transkripsiya. key — boshqa API kalit (berilmasa Telefoniya kaliti)."""
 	cfg = settings()
 	models = list(dict.fromkeys(m.strip() for m in (cfg.gemini_model, cfg.zaxira_model) if m and m.strip()))
 	if not models:
@@ -221,7 +221,7 @@ def _ask(content, mime, prompt=None, schema=None, parse=None):
 		i += 1
 		for kind in kinds:
 			try:
-				return _call(model, content, kind, cfg, prompt, schema, parse), model
+				return _call(model, content, kind, cfg, prompt, schema, parse, key), model
 			except SttError as e:
 				last = e
 				if e.mime:
@@ -273,7 +273,7 @@ def auto_models():
 	return flash + other
 
 
-def _call(model, content, mime, cfg, prompt=None, schema=None, parse=None):
+def _call(model, content, mime, cfg, prompt=None, schema=None, parse=None, key=None):
 	from sotuv_crm.telegram_bot import http  # faqat IPv4: IPv6 yo'li yo'q tarmoqda qotib qolmasin
 
 	if prompt is None:
@@ -288,7 +288,7 @@ def _call(model, content, mime, cfg, prompt=None, schema=None, parse=None):
 	if schema:
 		body["generationConfig"]["responseSchema"] = schema
 	try:
-		r = http.post(API.format(model=model), headers={"x-goog-api-key": api_key()}, json=body, timeout=300)
+		r = http.post(API.format(model=model), headers={"x-goog-api-key": key or api_key()}, json=body, timeout=300)
 	except requests.RequestException as e:
 		raise SttError(_("Gemini'ga ulanib bo'lmadi: {0}").format(e.__class__.__name__), retry=True) from e
 	if r.status_code != 200:

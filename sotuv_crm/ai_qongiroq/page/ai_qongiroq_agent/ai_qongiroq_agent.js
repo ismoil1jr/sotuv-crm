@@ -54,6 +54,55 @@ const AIQ_ASBOB = {
 	qongiroqni_tugatish: "📴 Qo‘ng‘iroqni tugatdi",
 };
 const aiq_esc = (v) => frappe.utils.escape_html(v == null ? "" : String(v));
+
+// Mikrofon jim bo'lsa ogohlantirish: daraja AIQ_JIM_DB dan past bo'lib AIQ_JIM_MS davom etsa, sahifada banner chiqadi
+// (matn faqat textContent bilan), ovoz paydo bo'lsa yashirinadi. Qaytaradi: to'xtatish funksiyasi.
+const AIQ_JIM_DB = -60;
+const AIQ_JIM_MS = 5000;
+const AIQ_JIM_MATN = "Mikrofondan ovoz kelmayapti — Ubuntu Sozlamalar → Ovoz → Kirish bo‘limida boshqa mikrofonni tanlang";
+
+function aiq_mic_watch(ctx, source) {
+	const analyser = ctx.createAnalyser();
+	analyser.fftSize = 2048;
+	source.connect(analyser);
+	const buf = new Float32Array(analyser.fftSize);
+	let banner = null;
+	let quiet_since = performance.now();
+	const show = (on) => {
+		if (on && !banner) {
+			banner = document.createElement("div");
+			banner.className = "aiq-mic-warning alert alert-warning";
+			banner.setAttribute("role", "alert");
+			banner.style.cssText = "position:fixed;top:70px;left:50%;transform:translateX(-50%);z-index:2000;max-width:90%;box-shadow:0 2px 8px rgba(0,0,0,.2)";
+			banner.textContent = "⚠ " + __(AIQ_JIM_MATN);
+			document.body.appendChild(banner);
+		} else if (!on && banner) {
+			banner.remove();
+			banner = null;
+		}
+	};
+	const timer = setInterval(() => {
+		analyser.getFloatTimeDomainData(buf);
+		let sum = 0;
+		for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+		const db = 20 * Math.log10(Math.sqrt(sum / buf.length) || 1e-9);
+		if (db > AIQ_JIM_DB) {
+			quiet_since = performance.now();
+			show(false);
+		} else if (performance.now() - quiet_since >= AIQ_JIM_MS) {
+			show(true);
+		}
+	}, 250);
+	return () => {
+		clearInterval(timer);
+		show(false);
+		try {
+			source.disconnect(analyser);
+		} catch (e) {
+			// allaqachon uzilgan
+		}
+	};
+}
 const aiq_pill = (text, cls) => (text ? `<span class="indicator-pill ${cls || "gray"}">${aiq_esc(__(text))}</span>` : "");
 const aiq_mmss = (sec) => {
 	sec = Math.max(0, Math.round(sec || 0));
@@ -513,6 +562,14 @@ class AIQongiroqAgent {
 		});
 		const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
 		this.browser = { pc, mic, audio, dc: null, name: null };
+		try {
+			const Ctx = window.AudioContext || window.webkitAudioContext;
+			const wctx = new Ctx();
+			this.browser.watch_ctx = wctx;
+			this.browser.unwatch = aiq_mic_watch(wctx, wctx.createMediaStreamSource(mic));
+		} catch (e) {
+			// ogohlantirish ixtiyoriy — sinovga xalaqit bermasin
+		}
 		mic.getAudioTracks().forEach((t) => pc.addTrack(t, mic));
 		// Hodisalar kanali offer'dan oldin ochiladi (OpenAI talabi); suhbatni server sideband orqali kuzatadi
 		const dc = pc.createDataChannel("oai-events");
@@ -552,6 +609,8 @@ class AIQongiroqAgent {
 		this.browser = null;
 		clearTimeout(b.close_timer);
 		b.mic && b.mic.getTracks().forEach((t) => t.stop());
+		b.unwatch && b.unwatch();
+		b.watch_ctx && b.watch_ctx.close().catch(() => {});
 		try {
 			b.dc && b.dc.close();
 			b.pc && b.pc.close();
@@ -913,6 +972,7 @@ class AIQGemini {
 		const mute = ctx.createGain();
 		mute.gain.value = 0;
 		this.src.connect(this.node).connect(mute).connect(ctx.destination);
+		this.unwatch = aiq_mic_watch(ctx, this.src);
 		this.out = ctx.createGain();
 		this.out.connect(ctx.destination);
 		// Yozuv: chap — mijoz (mikrofon), o'ng — AI (OpenAI sinovidagidek)
@@ -1129,6 +1189,7 @@ class AIQGemini {
 			// allaqachon yopilgan
 		}
 		this.mic && this.mic.getTracks().forEach((t) => t.stop());
+		this.unwatch && this.unwatch();
 		this.stop_playback();
 	}
 

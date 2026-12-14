@@ -102,10 +102,29 @@ class TestNavbat(Base):
 		enq.assert_not_called()
 
 	def test_not_queued_without_gemini_config(self):
-		with mock.patch.object(stt, "api_key", return_value=None):
+		with mock.patch.object(stt, "api_key", return_value=None), mock.patch.object(tahlil, "kalit", return_value=None):
 			name, enq = self.yakunla(brauzer=1)
 		self.assertFalse(self.holat(name).tahlil_holat)
 		enq.assert_not_called()
+
+	def test_ai_yoqilgan_flag_does_not_gate_analysis(self):
+		with mock.patch.object(stt, "settings", return_value=types.SimpleNamespace(**{**vars(SOZLAMA), "ai_yoqilgan": 0})):
+			name, enq = self.yakunla(brauzer=1)
+		self.assertEqual(self.holat(name).tahlil_holat, "Navbatda")
+		enq.assert_called_once()
+
+	def test_key_falls_back_to_ai_settings(self):
+		with mock.patch.object(stt, "api_key", return_value=None), \
+		     mock.patch("frappe.utils.password.get_decrypted_password", return_value="ai-kalit") as g:
+			self.assertEqual(tahlil.kalit(), "ai-kalit")
+		self.assertEqual(g.call_args.args[0], "AI Qongiroq Sozlamalari")
+		self.assertEqual(g.call_args.args[2], "gemini_api_kalit")
+		with mock.patch.object(stt, "api_key", return_value="tel-kalit"):
+			self.assertEqual(tahlil.kalit(), "tel-kalit")  # Telefoniya kaliti ustun
+
+	def test_blocker_reason_is_clear(self):
+		with mock.patch.object(tahlil, "kalit", return_value=None):
+			self.assertIn("Gemini API kalit kiritilmagan", " ".join(tahlil.sabablar()))
 
 	def test_queued_even_while_quota_paused(self):
 		self.pause = "12:30"
@@ -116,6 +135,25 @@ class TestNavbat(Base):
 		with mock.patch.object(FakeJarayon, "finish", return_value=None):
 			name, enq = self.yakunla(brauzer=1)
 		self.assertFalse(self.holat(name).tahlil_holat)
+
+
+class TestMime(Base):
+	def test_mime_follows_extension(self):
+		for url, expected in (("/private/files/A.webm", "audio/webm"), ("/p/A.ogg", "audio/ogg"), ("/p/A.mp4", "audio/mp4"),
+		                      ("/p/A.WAV", "audio/wav"), ("/p/A", "audio/wav")):
+			self.assertEqual(tahlil.mime(url), expected)
+
+	def test_webm_recording_is_sent_as_webm_with_fallback_key(self):
+		name = self.qongiroq(yozuv=False, tahlil_holat="Navbatda")
+		f = frappe.get_doc({"doctype": "File", "file_name": f"{name}.webm", "is_private": 1, "content": b"webm-bytes",
+		                    "attached_to_doctype": DT, "attached_to_name": name, "attached_to_field": "yozuv"}).save(ignore_permissions=True)
+		frappe.db.set_value(DT, name, "yozuv", f.file_url)
+		ok = ({"gaplar": [{"kim": "AI", "matn": "x"}], "xulosa": "y"}, "gemini-test")
+		with mock.patch.object(stt, "_ask", return_value=ok) as ask, mock.patch.object(tahlil, "kalit", return_value="zaxira-kalit"):
+			tahlil.tahlil_qil(name)
+		self.assertEqual(ask.call_args.args[1], "audio/webm")
+		self.assertEqual(ask.call_args.kwargs["key"], "zaxira-kalit")
+		self.assertEqual(self.holat(name).tahlil_holat, "Tayyor")
 
 
 class TestTahlil(Base):

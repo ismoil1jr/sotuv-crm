@@ -445,6 +445,10 @@ def _gemini_yakunla(doc, sabab=None, xato=None, kirish_token=0, chiqish_token=0,
 	frappe.publish_realtime("ai_qongiroq_holat", {"name": doc.name, "holat": fields["holat"], "tugadi": 1},
 	                        doctype=DT, docname=doc.name)
 	ishchi.list_update(doc.name)
+	if fields.get("yozuv"):  # stereo yozuv (chap — mijoz, o'ng — AI): Gemini tahlili (OpenAI yo'lidagidek)
+		from sotuv_crm.ai_qongiroq import tahlil
+
+		tahlil.navbatga_qoy(doc.name)
 
 
 # ---------- Sozlash paneli ----------
