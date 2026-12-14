@@ -376,7 +376,8 @@ def gemini_asbob(name, nom, args=None):
 		args = {}
 	store = _Store(name)
 	katalog = ishchi.kontekst(doc, ishchi.cfg())["katalog"]
-	asboblar = Asboblar(store, katalog, state={k: doc.get(k) for k in MAYDONLAR}, bugun=nowdate(), default_tovar=doc.tovar)
+	asboblar = Asboblar(store, katalog, state={k: doc.get(k) for k in MAYDONLAR}, bugun=nowdate(), default_tovar=doc.tovar,
+	                   qidiruv=ishchi.qidiruv(doc))
 	try:
 		natija = asboblar.run(str(nom or ""), args)
 	except Exception as e:  # AI noto'g'ri tur yuborsa ham suhbat to'xtamasin — xato AI'ga qaytadi

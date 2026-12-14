@@ -278,10 +278,12 @@ def _call(model, content, mime, cfg, prompt=None, schema=None, parse=None, key=N
 
 	if prompt is None:
 		prompt = PROMPT.format(lang=LANGS.get(cfg.stt_til or "uz", LANGS["uz"]))
+	# content — bitta fayl (bytes) yoki bir xil turdagi bir nechta fayl (list: masalan, tovar rasmlari)
+	files = content if isinstance(content, (list, tuple)) else [content]
 	body = {
 		"contents": [{"parts": [
 			{"text": prompt},
-			{"inline_data": {"mime_type": mime, "data": base64.b64encode(content).decode()}},
+			*({"inline_data": {"mime_type": mime, "data": base64.b64encode(f).decode()}} for f in files),
 		]}],
 		"generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"},
 	}

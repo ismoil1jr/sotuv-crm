@@ -104,25 +104,34 @@ class Aloqa:
 
 
 def kontekst(doc, c):
-	"""AI uchun: do'kon, murojaat va katalog (sotuv/ig_ai.catalog — Instagram AI bilan bir xil manba)."""
+	"""AI uchun: do'kon, murojaat va katalog (sotuv/ig_ai.catalog — Instagram AI bilan bir xil manba), mijoz qiziqqan
+	tovarning to'liq kartasi (sotuv/tovar_ai.karta) va «AI Sotuvchi» sahifasidagi kompaniya bilimlari."""
 	from sotuv_crm.permissions import default_shop
+	from sotuv_crm.sotuv.doctype.ai_sotuvchi.ai_sotuvchi import malumot
 
 	shop_id = default_shop() or doc.shop  # yagona kompaniya profili
 	shop = frappe.db.get_value("Shop", shop_id, ["shop_name", "ig_ai_malumot"], as_dict=True) if shop_id else None
-	lead = frappe.db.get_value("Murojaat", doc.murojaat, ["tovar_nomi", "manba", "izoh"], as_dict=True) if doc.murojaat else None
-	katalog = []
+	lead = frappe.db.get_value("Murojaat", doc.murojaat, ["tovar", "tovar_nomi", "manba", "izoh"], as_dict=True) if doc.murojaat else None
+	tovar_nomi = doc.tovar_nomi or (lead and lead.tovar_nomi)
+	katalog, karta = [], None
 	if shop_id:
 		try:
-			from sotuv_crm.sotuv.ig_ai import catalog
+			from sotuv_crm.sotuv.ig_ai import catalog, hint_match
 
-			katalog = catalog(shop_id, hint=doc.tovar_nomi or (lead and lead.tovar_nomi))
+			katalog = catalog(shop_id, hint=tovar_nomi)
+			kod = doc.tovar or (lead and lead.tovar) or (hint_match(katalog, tovar_nomi) or {}).get("kod")
+			if kod:
+				from sotuv_crm.sotuv import tovar_ai
+
+				karta = tovar_ai.karta(shop_id, kod)
 		except Exception:
 			frappe.log_error(title="AI qo'ng'iroq: katalog olinmadi")
 	return {
 		"shop_name": shop and shop.shop_name,
-		"malumot": shop and shop.ig_ai_malumot,
+		"malumot": malumot(shop_id, fallback=shop and shop.ig_ai_malumot or ""),
 		"mijoz_ismi": doc.mijoz_ismi,
-		"tovar_nomi": doc.tovar_nomi or (lead and lead.tovar_nomi),
+		"tovar_nomi": tovar_nomi,
+		"tovar_karta": karta,
 		"manba": lead and lead.manba,
 		"izoh": lead and lead.izoh,
 		"bugun": nowdate(),
@@ -130,6 +139,15 @@ def kontekst(doc, c):
 		"qoshimcha": c.get("qoshimcha_korsatma"),
 		"sotuvchi_ismi": c.get("sotuvchi_ismi"),
 	}
+
+
+def qidiruv(doc):
+	"""AI asboblari uchun butun katalog bo'yicha qidiruv funksiyasi (sotuv/tovar_ai.qidiruv) yoki None."""
+	from sotuv_crm.permissions import default_shop
+	from sotuv_crm.sotuv import tovar_ai
+
+	shop_id = default_shop() or doc.shop
+	return tovar_ai.qidiruv(shop_id) if shop_id else None
 
 
 def _tmp(name):
@@ -188,7 +206,7 @@ def _kuzat(doc, c, ctx, sideband, session_id, brauzer=False):
 	"""Sideband hodisalari tugaguncha Jarayon'dan o'tadi, so'ng yakunla()."""
 	name = doc.name
 	store = FrappeStore(name)
-	asboblar = Asboblar(store, ctx["katalog"], bugun=nowdate(), default_tovar=doc.tovar)
+	asboblar = Asboblar(store, ctx["katalog"], bugun=nowdate(), default_tovar=doc.tovar, qidiruv=qidiruv(doc))
 	maks = (cint(c.get("maks_daqiqa")) or 8) * 60
 	j = Jarayon(store, Aloqa(sideband, c["openai_api_kalit"], session_id, brauzer=brauzer), asboblar,
 	            Yozuvchi(_tmp(name)), korsatma.salom(ctx), maks_soniya=maks)
@@ -276,7 +294,7 @@ def _run_sim(doc, c):
 	frappe.db.set_value(DT, name, "boshlandi", now_datetime(), update_modified=False)
 	frappe.db.commit()
 	conn = simulyatsiya.SimConn()
-	asboblar = Asboblar(store, ctx["katalog"], bugun=nowdate(), default_tovar=doc.tovar)
+	asboblar = Asboblar(store, ctx["katalog"], bugun=nowdate(), default_tovar=doc.tovar, qidiruv=qidiruv(doc))
 	soat, tezkor = _Soat(), bool(frappe.flags.ai_qongiroq_tezkor)
 
 	def wait(seconds):

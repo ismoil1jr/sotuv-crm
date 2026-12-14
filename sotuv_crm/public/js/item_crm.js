@@ -3,12 +3,37 @@
 (() => {
 	frappe.ui.form.on("Item", {
 		refresh(frm) {
+			ai_rasm_tugma(frm);
 			if (!frm.is_new() && !frm.doc.variant_of && frm.doc.shop
 				&& (frappe.user.has_role("Shop Seller") || frappe.user.has_role("System Manager") || frappe.user.has_role("Marketplace Manager"))) {
 				frm.add_custom_button("📣 SMM havolasi", () => show_smm_link(frm));
 			}
 		},
 	});
+
+	// AI sotuvchi kartochkasi: rasmlarni Gemini'ga ko'rsatish (sotuv/tovar_ai.py). Natija tayyor bo'lganda forma o'zi yangilanadi
+	function ai_rasm_tugma(frm) {
+		if (frm.is_new() || frm.doc.variant_of || !frappe.model.can_write("Item")) return;
+		const holat = frm.doc.ai_rasm_holat;
+		if (holat) {
+			frm.dashboard.set_headline_alert(
+				holat === "Navbatda" ? "AI rasmni ko‘rmoqda…" : holat === "Tayyor" ? "AI rasmni ko‘rdi" : `AI rasmni ko‘ra olmadi: ${frappe.utils.escape_html(frm.doc.ai_rasm_xato || "")}`,
+				holat === "Xato" ? "red" : holat === "Tayyor" ? "green" : "orange"
+			);
+		}
+		frm.add_custom_button("Rasmlarni AI’ga ko‘rsatish", async () => {
+			if (frm.is_dirty()) await frm.save();
+			await frappe.xcall("sotuv_crm.sotuv.tovar_ai.rasmlarni_korsat", { item: frm.doc.name });
+			frappe.show_alert({ message: "Rasmlar AI’ga yuborildi — bir necha soniyada tavsif chiqadi", indicator: "blue" });
+			frm.reload_doc();
+		}, "AI sotuvchi");
+		if (!frm.__tovar_ai_realtime) {
+			frm.__tovar_ai_realtime = true;
+			frappe.realtime.on("tovar_ai_holat", (data) => {
+				if (cur_frm && cur_frm.doctype === "Item" && cur_frm.doc.name === data.name && !cur_frm.is_dirty()) cur_frm.reload_doc();
+			});
+		}
+	}
 
 	// SMM: Instagram lead-formasi (Instant Form) → Make → murojaat.qabul. Dialog Make'dagi HTTP modul sozlamalarini
 	// qatorma-qator beradi; kalit havolada emas, sarlavhada (murojaat.smm_link)

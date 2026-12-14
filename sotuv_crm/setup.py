@@ -58,6 +58,101 @@ CUSTOM_FIELDS = {
 			"depends_on": "eval:!doc.variant_of",
 			"description": "Instagram formasi uchun qisqa raqam: SMM jadvalda (varaq nomi yoki tovar_id) shu raqamni yozadi — murojaat shu tovar bo'yicha tushadi. Bo'sh qoldirilsa — o'zi beriladi",
 		},
+		# --- «AI sotuvchi uchun»: tovar kartochkasi (Details tabida, standart `description`dan keyin) ---
+		{
+			# Section Break bo'lmaydi: standart `description`dan keyingi Section Break Frappe'da keyingi tab (Accounting) oxiriga tushadi.
+			# HTML sarlavha esa Details tabida, description'ning ostida turadi
+			"fieldname": "ai_sarlavha",
+			"label": "AI sotuvchi uchun",
+			"fieldtype": "HTML",
+			"insert_after": "description",
+			"options": '<div style="margin:18px 0 4px;padding-top:14px;border-top:1px solid var(--border-color)">'
+			'<div style="font-weight:600;font-size:var(--text-lg)">AI sotuvchi uchun</div>'
+			'<div class="text-muted" style="margin-top:2px">Tovarni yangi sotuvchiga tushuntirgandek yozing: AI telefon va Instagram '
+			'suhbatlarida shu ma\'lumotdan foydalanadi. Rasm qo\'shsangiz, AI rasmni ko\'rib tovar qanday ko\'rinishini o\'zi tushunadi.</div></div>',
+		},
+		{
+			"fieldname": "ai_tavsif",
+			"label": "Batafsil tavsif (AI uchun)",
+			"fieldtype": "Text",
+			"insert_after": "ai_sarlavha",
+			"description": "Kimga mos, nimasi yaxshi, tarkibi / materiali, qanday ishlatiladi, nimasi bilan boshqalardan farq qiladi",
+		},
+		{
+			"fieldname": "ai_afzalliklar",
+			"label": "Asosiy afzalliklar (har qatorda bittasi)",
+			"fieldtype": "Small Text",
+			"insert_after": "ai_tavsif",
+		},
+		{
+			"fieldname": "ai_variantlar",
+			"label": "O'lcham / rang / variantlar",
+			"fieldtype": "Data",
+			"insert_after": "ai_afzalliklar",
+			"description": "Masalan: S, M, L, XL · qora, oq, bej",
+		},
+		{
+			"fieldname": "ai_rasm_bolim",
+			"label": "Rasmlar (5 tagacha)",
+			"fieldtype": "Section Break",
+			"insert_after": "ai_variantlar",
+			"description": "Asosiy rasm — yuqoridagi «Image». Qo'shimcha rasmlar (boshqa tomonlari, rangi, ichki ko'rinishi) shu yerda",
+		},
+		{"fieldname": "ai_rasm_2", "label": "2-rasm", "fieldtype": "Attach Image", "insert_after": "ai_rasm_bolim"},
+		{"fieldname": "ai_rasm_3", "label": "3-rasm", "fieldtype": "Attach Image", "insert_after": "ai_rasm_2"},
+		{"fieldname": "ai_rasm_col", "fieldtype": "Column Break", "insert_after": "ai_rasm_3"},
+		{"fieldname": "ai_rasm_4", "label": "4-rasm", "fieldtype": "Attach Image", "insert_after": "ai_rasm_col"},
+		{"fieldname": "ai_rasm_5", "label": "5-rasm", "fieldtype": "Attach Image", "insert_after": "ai_rasm_4"},
+		{
+			"fieldname": "ai_rasm_tavsif_bolim",
+			"label": "AI rasmni qanday ko'rdi",
+			"fieldtype": "Section Break",
+			"insert_after": "ai_rasm_5",
+		},
+		{
+			"fieldname": "ai_rasm_tavsifi",
+			"label": "Rasmda nima ko'rinadi (Gemini yozadi)",
+			"fieldtype": "Small Text",
+			"read_only": 1,
+			"no_copy": 1,
+			"insert_after": "ai_rasm_tavsif_bolim",
+		},
+		{
+			"fieldname": "ai_rasm_holat",
+			"label": "Rasm tahlili holati",
+			"fieldtype": "Select",
+			"options": "\nNavbatda\nTayyor\nXato",
+			"read_only": 1,
+			"no_copy": 1,
+			"insert_after": "ai_rasm_tavsifi",
+		},
+		{
+			"fieldname": "ai_rasm_xato",
+			"label": "Rasm tahlili xatosi",
+			"fieldtype": "Small Text",
+			"read_only": 1,
+			"no_copy": 1,
+			"depends_on": "eval:doc.ai_rasm_xato",
+			"insert_after": "ai_rasm_holat",
+		},
+		{
+			# Rasmlar to'plami o'zgarganini bilish uchun (tovar_ai.rasm_imzosi)
+			"fieldname": "ai_rasm_imzo",
+			"label": "Rasm imzosi",
+			"fieldtype": "Small Text",
+			"hidden": 1,
+			"read_only": 1,
+			"no_copy": 1,
+			"insert_after": "ai_rasm_xato",
+		},
+		{
+			"fieldname": "ig_postlar",
+			"label": "Instagram post havolalari (har qatorda bittasi)",
+			"fieldtype": "Small Text",
+			"insert_after": "ai_rasm_imzo",
+			"no_copy": 1,
+			"description": "Shu tovar haqidagi post / reel havolalari: kimdir shu postga izoh qoldirib telefon yozsa — murojaat shu tovar bo'yicha ochiladi",
+		},
 	],
 	"Item Price": [
 		{**SHOP_FIELD, "insert_after": "item_code", "fetch_from": "item_code.shop", "read_only": 1},
@@ -138,6 +233,7 @@ def after_install():
 
 def after_migrate():
 	claim_modules()
+	drop_obsolete_fields()
 	create_custom_fields(CUSTOM_FIELDS, update=True)
 	setup_roles()
 	drop_shop_user_permissions()
@@ -148,6 +244,12 @@ def after_migrate():
 	from sotuv_crm.migratsiya import kochir_sozlamalar
 
 	kochir_sozlamalar()
+
+
+def drop_obsolete_fields():
+	"""Tuzatilgan maydonlar: `ai_bolim` Section Break edi (u Accounting tabiga tushardi) — o'rniga HTML `ai_sarlavha`."""
+	if frappe.db.exists("Custom Field", "Item-ai_bolim"):
+		frappe.delete_doc("Custom Field", "Item-ai_bolim", ignore_permissions=True, force=True)
 
 
 def drop_shop_user_permissions():

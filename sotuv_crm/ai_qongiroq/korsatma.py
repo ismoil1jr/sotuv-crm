@@ -41,7 +41,45 @@ def _som(narx):
 def _katalog(items):
 	if not items:
 		return "(katalog bo‘sh — narx so‘ralsa: «Menejerimiz aniqlab beradi»)"
-	return "\n".join(f"- {i['kod']} — {i['nom']} — {_som(i.get('narx'))} — {i.get('holat') or 'bor'}" for i in items)
+	return "\n".join(
+		f"- {i['kod']} — {i['nom']} — {_som(i.get('narx'))} — {i.get('holat') or 'bor'}" + (f" — {i['toifa']}" if i.get("toifa") else "")
+		for i in items
+	)
+
+
+def _kes(text, n):
+	text = " ".join(str(text or "").split())
+	if len(text) <= n:
+		return text
+	return (text[:n].rsplit(" ", 1)[0] or text[:n]).rstrip(" ,;.:-") + "…"
+
+
+def karta_matni(karta):
+	"""Mijoz qiziqqan tovarning to'liq kartasi (tovar_ai.karta) — prompt uchun. Uzun matnlar kesiladi; bo'sh maydon yozilmaydi."""
+	if not karta:
+		return ""
+	lines = [f"- Kod: {karta.get('kod')}", f"- Nomi: {karta.get('nom')}", f"- Narxi: {_som(karta.get('narx'))}",
+	         f"- Holati: {karta.get('holat') or 'bor'}"]
+	if karta.get("toifa"):
+		lines.append(f"- Toifa: {karta['toifa']}")
+	if karta.get("tavsif"):
+		lines.append(f"- Tavsif: {_kes(karta['tavsif'], 700)}")
+	if karta.get("afzalliklar"):
+		lines.append("- Afzalliklari: " + "; ".join(_kes(a, 160) for a in karta["afzalliklar"][:8]))
+	if karta.get("variantlar"):
+		lines.append(f"- O‘lcham / rang / variantlar: {_kes(karta['variantlar'], 200)}")
+	if karta.get("rasm"):
+		lines.append(f"- Rasmda ko‘rinishi (rasmdan tasvirlangan): {_kes(karta['rasm'], 600)}")
+	return "\n".join(lines)
+
+
+def _karta(ctx):
+	"""Instruktsiyalarga qo'shiladigan blok: mijoz qiziqqan tovarning kartasi (bo'lsa)."""
+	text = karta_matni(ctx.get("tovar_karta"))
+	if not text:
+		return ""
+	return ("\n\nMijoz qiziqqan tovar kartasi (tovar haqidagi faktlar FAQAT shu kartadan va katalogdan; kartada yo‘q narsani "
+	        f"o‘ylab topma):\n{text}")
 
 
 def _murojaat(ctx):
@@ -73,7 +111,7 @@ def _tartib(saqla, tekshir):
 	return f"""Suhbat tartibi:
 1. Salomlash, o‘zingni tanishtir (do‘kondan, virtual sotuv maslahatchisi — buni bir marta, tabiiy ayt), murojaatini eslat va ikki daqiqa gaplasha olishini so‘ra. Noqulay bo‘lsa, aniq qaysi kun va soatda qayta qo‘ng‘iroq qilishni kelishib ol.
 2. Ehtiyojni aniqla: tovar kim uchun, nima maqsadda, kerakli o‘lcham, rang va soni. Narxi yoki borligini so‘rasa, katalogdan {tekshir}.
-3. Tovar ma’lumotidan ehtiyojga mos 2–3 aniq foydani ayt (faqat katalog va do‘kon ma’lumotidagi faktlar).
+3. Tovar kartasidagi afzalliklardan mijozning ehtiyojiga mos 2–3 tasini ayt (faqat karta, katalog va do‘kon ma’lumotidagi faktlar). Tovar qanday ko‘rinishini «Rasmda ko‘rinishi» tavsifiga tayanib ayt («ko‘rinishidan…»). Mijoz boshqa tovar so‘rasa yoki tovar kartada bo‘lmasa, katalogdan {tekshir}. Aytilgan tovar «tugagan» bo‘lsa, shu toifadagi o‘xshash tovarni katalogdan {tekshir} va taklif qil. Kartada yo‘q narsani (material, o‘lcham, kafolat, narx) hech qachon o‘ylab topma.
 4. E’tirozlar (bir e’tirozga ko‘pi bilan 2 marta urin, keyin «yo‘q»ni xushmuomalalik bilan qabul qil):
 - «Qimmat»: qiymatini va narxga nima kirishini tushuntir, bir marta ishlatish narxi bilan solishtir; chegirma o‘ylab topma.
 - «O‘ylab ko‘raman»: aynan nimada shubhasi borligini so‘ra va shunga javob ber.
@@ -91,7 +129,7 @@ def _qoshimcha(ctx):
 
 
 # Asboblarni chaqirish qoidalari — OpenAI backend modeli va Gemini uchun bir xil
-ASBOB_QOIDALARI = """- Narx va borlik faqat katalogdan. Ro‘yxatda topilmasa, katalogdan_qidirish chaqir. Ombordagi aniq sonni aytma.
+ASBOB_QOIDALARI = """- Narx va borlik faqat katalogdan. Ro‘yxatda topilmasa, katalogdan_qidirish chaqir: u butun katalogdan nomi, kodi, toifasi yoki tavsifidagi so‘z bo‘yicha qidiradi (masalan «qizil ko‘ylak», «bolalar uchun kitob») va tovar kartasini qaytaradi. Ombordagi aniq sonni aytma.
 - Mijoz manzilning biror qismini aytsa yoki tuzatsa, manzilni_saqlash chaqir — oldin aytilgan qismlarni ham qo‘shib, hammasini birga yubor. Viloyatni rasmiy yoz («Toshkent shahri», «Samarqand viloyati»), tumanni «Chilonzor tumani» yoki «Chirchiq shahri» ko‘rinishida, raqamlarni raqam bilan.
 - manzilni_saqlash natijasida «savollar» bo‘lsa, birinchisini mijozga so‘ra. «ok» bo‘lsa, «toliq» manzilni mijozga o‘qib berib, to‘g‘riligini so‘ra.
 - Mijoz o‘qilgan manzilni tasdiqlasa — manzilni_tasdiqlash.
@@ -106,7 +144,7 @@ def live_instructions(ctx):
 {_tartib("saqlat", "tekshirtir")}
 
 Narx, chegirma, yetkazish muddati va to‘lov haqida faqat do‘kon ma’lumotidan yoki backend javobidan gapir — hech qachon o‘ylab topma.
-Do‘kon ma’lumoti: {ctx.get('malumot') or 'berilmagan'}{_qoshimcha(ctx)}
+Do‘kon ma’lumoti: {ctx.get('malumot') or 'berilmagan'}{_qoshimcha(ctx)}{_karta(ctx)}
 
 Backchannel policy: Kam backchannel ishlat («ha», «tushunarli»); mijoz gapirayotganda gapiga aralashma.
 
@@ -141,9 +179,9 @@ def backend_instructions(ctx):
 Vazifang: kerakli asbobni chaqirish va ovozli maslahatchiga mijozga aytiladigan qisqa javob qaytarish (1–2 gap, faqat o‘zbekcha; mijoz to‘liq ruscha gapirsagina — ruscha).
 
 Bugun: {ctx.get('bugun')}. Do‘kon: «{shop}». Mijoz: {ctx.get('mijoz_ismi') or 'nomaʼlum'}. {_murojaat(ctx)}
-Do‘kon ma’lumoti (yetkazish, to‘lov, ish vaqti): {ctx.get('malumot') or 'berilmagan'}
+Do‘kon ma’lumoti (yetkazish, to‘lov, ish vaqti): {ctx.get('malumot') or 'berilmagan'}{_karta(ctx)}
 
-Katalog (kod — nom — narx — holat):
+Katalog (kod — nom — narx — holat — toifa):
 {_katalog(ctx.get('katalog'))}
 
 Qoidalar:
@@ -159,9 +197,9 @@ Bugun: {ctx.get('bugun')}.
 
 {_tartib("saqla", "tekshir")}
 
-Do‘kon ma’lumoti (yetkazish, to‘lov, ish vaqti): {ctx.get('malumot') or 'berilmagan'}{_qoshimcha(ctx)}
+Do‘kon ma’lumoti (yetkazish, to‘lov, ish vaqti): {ctx.get('malumot') or 'berilmagan'}{_qoshimcha(ctx)}{_karta(ctx)}
 
-Katalog (kod — nom — narx — holat):
+Katalog (kod — nom — narx — holat — toifa):
 {_katalog(ctx.get('katalog'))}
 
 Asboblar qoidalari:
@@ -200,8 +238,9 @@ def _tool(name, description, properties):
 
 
 TOOLS = [
-	_tool("katalogdan_qidirish", "Do‘kon katalogidan tovarni nomi yoki kodi bo‘yicha qidiradi: narx va borligini qaytaradi.",
-	      {"soz": {"type": "string", "description": "Tovar nomi yoki kodi"}}),
+	_tool("katalogdan_qidirish", "Do‘konning BUTUN katalogidan tovarni nomi, kodi, toifasi yoki tavsifidagi so‘z bo‘yicha qidiradi: "
+	      "5 tagacha tovarning narxi, borligi, toifasi, tavsifi, afzalliklari va rasmdagi ko‘rinishini qaytaradi.",
+	      {"soz": {"type": "string", "description": "Tovar nomi, kodi, toifasi yoki qidirilayotgan so‘zlar"}}),
 	_tool("manzilni_saqlash",
 	      "Yetkazish manzilini saqlaydi va tekshiradi. Hamma ma’lum qismlarni birga yubor. Qaytaradi: ok, yetishmaydi, savollar, toliq.",
 	      {

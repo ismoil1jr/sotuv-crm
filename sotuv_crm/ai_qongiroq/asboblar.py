@@ -15,9 +15,13 @@ TOPILMADI = "Katalogda topilmadi — mijozga «Menejerimiz aniqlab beradi» deng
 
 
 class Asboblar:
-	def __init__(self, store, katalog, state=None, bugun=None, default_tovar=None):
+	def __init__(self, store, katalog, state=None, bugun=None, default_tovar=None, qidiruv=None):
 		self.store = store
 		self.katalog = katalog or []
+		# qidiruv(soz=None, kod=None) -> [tovar kartalari]: BUTUN katalogdan (sotuv/tovar_ai.qidiruv). Frappe'ga bog'liq emas:
+		# tashqaridan beriladi; bo'lmasa faqat xotiradagi (prompt) katalogdan qidiriladi
+		self.qidiruv = qidiruv
+		self.topilgan = {}
 		self.state = dict(state or {})
 		self.bugun = datetime.date.fromisoformat(str(bugun)) if bugun else datetime.date.today()
 		self.default_tovar = default_tovar
@@ -38,17 +42,45 @@ class Asboblar:
 	# ---------- katalog ----------
 
 	def _katalogdan_qidirish(self, soz=None, **_):
-		q = manzil._fold(soz)
-		tokens = [t for t in q.split() if len(t) >= 3]
-		hits = []
-		for item in self.katalog:
-			name, code = manzil._fold(item.get("nom")), manzil._fold(item.get("kod"))
-			if q and (q in name or q == code or (tokens and all(t in name for t in tokens))):
-				hits.append(item)
+		hits = self._bazadan(soz=soz)
+		if not hits:
+			q = manzil._fold(soz)
+			tokens = [t for t in q.split() if len(t) >= 3]
+			for item in self.katalog:
+				name, code = manzil._fold(item.get("nom")), manzil._fold(item.get("kod"))
+				if q and (q in name or q == code or (tokens and all(t in name for t in tokens))):
+					hits.append(item)
 		if not hits:
 			return {"topildi": [], "xabar": TOPILMADI}
-		return {"topildi": [{"kod": i["kod"], "nom": i["nom"], "narx": _som(i.get("narx")), "holat": i.get("holat") or "bor"}
-		                    for i in hits[:5]]}
+		return {"topildi": [self._korinish(i) for i in hits[:5]]}
+
+	def _bazadan(self, soz=None, kod=None):
+		"""Butun katalog (injektsiya qilingan qidiruv): topilganlar eslab qolinadi — natijani_saqlash ularni qabul qiladi."""
+		if not self.qidiruv:
+			return []
+		try:
+			found = list(self.qidiruv(soz=soz, kod=kod) or [])
+		except Exception:
+			return []  # qidiruv yiqilsa ham suhbat to'xtamasin: xotiradagi katalog bilan davom etadi
+		for i in found:
+			self.topilgan[manzil._fold(i["kod"])] = i
+		return found
+
+	@staticmethod
+	def _korinish(i):
+		out = {"kod": i["kod"], "nom": i["nom"], "narx": _som(i.get("narx")), "holat": i.get("holat") or "bor"}
+		for key in ("toifa", "tavsif", "afzalliklar", "variantlar", "rasm"):
+			if i.get(key):
+				out[key] = i[key]
+		return out
+
+	def _tovar(self, code):
+		"""Tovar kodi bo'yicha: avval prompt katalogi, keyin shu qo'ng'iroqda topilgan, keyin butun baza (aniq kod)."""
+		fold = manzil._fold(code)
+		item = next((i for i in self.katalog if manzil._fold(i["kod"]) == fold), None) or self.topilgan.get(fold)
+		if not item:
+			item = next(iter(self._bazadan(kod=code)), None)
+		return item
 
 	# ---------- manzil ----------
 
@@ -78,7 +110,7 @@ class Asboblar:
 		item = None
 		code = (tovar_kodi or "").strip() or (self.default_tovar if natija == "Oladi" else None)
 		if code:
-			item = next((i for i in self.katalog if manzil._fold(i["kod"]) == manzil._fold(code)), None)
+			item = self._tovar(code)
 			if not item and tovar_kodi:
 				return {"ok": False, "xato": f"«{tovar_kodi}» katalogda yo‘q — tovarni aniqlang (katalogdan_qidirish)"}
 		fields = {

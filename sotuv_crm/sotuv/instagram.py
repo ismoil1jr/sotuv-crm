@@ -383,6 +383,19 @@ def _fail(doc, e):
 	return "Xato"
 
 
+def post_item(doc):
+	"""Izoh yozilgan post / reklama havolasi (shortcode) biriktirilgan tovar kodi, yo'q bo'lsa None (sotuv/tovar_ai.py)."""
+	if doc.turi != "Izoh" or not doc.get("media_havola"):
+		return None
+	from sotuv_crm.sotuv import tovar_ai
+
+	try:
+		return tovar_ai.post_tovari(doc.shop, doc.media_havola)
+	except Exception:
+		frappe.log_error(title="Instagram: post tovari aniqlanmadi")
+		return None
+
+
 def _run(doc, rejim, draft_only=False):
 	kw = {"post_matni": doc.post_matni or None}
 	if doc.turi == "DM":
@@ -393,10 +406,16 @@ def _run(doc, rejim, draft_only=False):
 	if not draft_only and ig_ai.trivial(doc.matn):
 		doc.db_set({"holat": "Javobsiz", "ai_javob": "", "xato": ""})  # emoji / rahmat — AI chaqirilmaydi
 		return "Javobsiz"
+	# Post (yoki reklama) tovarga biriktirilgan (Item.ig_postlar): tovar AI taxminisiz, to'g'ridan-to'g'ri aniq
+	tovar = post_item(doc)
+	if tovar:
+		kw["tovar_kodi"] = tovar
 	try:
 		info = ig_ai.answer(doc.shop, doc.matn, doc.turi, **kw)
 	except (ig_ai.IgAiError, MetaError) as e:
 		return _fail(doc, e)
+	if tovar:
+		info["tovar_kodi"] = tovar
 	if not info.get("javob_kerak") and not draft_only:
 		_lead(doc, info)
 		doc.db_set({"holat": "Javobsiz", "ai_javob": "", "til": info.get("til"), "xato": ""})
@@ -413,7 +432,10 @@ def _run(doc, rejim, draft_only=False):
 		doc.db_set({**vals, "holat": "Qoralama"})
 		return "Qoralama"
 	# Haqiqiy post oldidan: salomlashuv, uzunlik, havolalar. O'tmasa — qoralama (operator «Yuborish» bilan yubora oladi)
-	own_text = " ".join(filter(None, frappe.db.get_value("Shop", doc.shop, ["ig_ai_malumot", "phone"]) or []))
+	from sotuv_crm.sotuv.doctype.ai_sotuvchi.ai_sotuvchi import malumot
+
+	shop_info = frappe.db.get_value("Shop", doc.shop, ["ig_ai_malumot", "phone"]) or (None, None)
+	own_text = " ".join(filter(None, (malumot(doc.shop, fallback=shop_info[0] or ""), shop_info[1])))
 	# «O'z» saytimiz: Sotuv sozlamalaridagi tovar havolasi andozasining domeni (bo'lmasa — shu sayt)
 	from sotuv_crm.catalog import site_host
 

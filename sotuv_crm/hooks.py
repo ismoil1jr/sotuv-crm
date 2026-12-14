@@ -196,7 +196,13 @@ doc_events = {
 		# Tovar do'konga o'zi biriktiriladi; Tovar ID (reklama) — do'kon ichida takrorlanmaydi
 		"before_insert": "sotuv_crm.permissions.item_before_insert",
 		"before_validate": "sotuv_crm.permissions.set_shop",
-		"validate": "sotuv_crm.sotuv.murojaat.item_tovar_id",
+		# AI sotuvchi kartochkasi: rasmlar o'zgarsa Gemini'ga navbat; Instagram post havolalari bitta tovarga tegishli
+		"validate": [
+			"sotuv_crm.sotuv.murojaat.item_tovar_id",
+			"sotuv_crm.sotuv.tovar_ai.validate",
+			"sotuv_crm.sotuv.tovar_ai.ig_postlar_tekshir",
+		],
+		"on_update": "sotuv_crm.sotuv.tovar_ai.on_update",
 	},
 	"Item Price": {"before_validate": "sotuv_crm.permissions.set_shop"},
 	# Yagona kompaniya: `shop` bo'sh bo'lsa «Asosiy do'kon» (Sotuv sozlamalari) qo'yiladi
@@ -222,7 +228,9 @@ scheduler_events = {
 		# AI qo'ng'iroq: yangi murojaatlarga avtomatik qo'ng'iroq (sozlamada yoqilgan bo'lsa, ish vaqtida)
 		"* * * * *": ["sotuv_crm.sotuv.instagram.poll", "sotuv_crm.ai_qongiroq.avto.avtomatik"],
 		# Qo'ng'iroq yozuvlari: o'tkazib yuborilgan transkripsiyalar (AI) va saqlash muddati o'tgan fayllar
-		"*/15 * * * *": ["sotuv_crm.sotuv.stt.process_queue", "sotuv_crm.ai_qongiroq.tahlil.navbat"],
+		# Tovar rasmlari: «Navbatda» qolganlar (kvota tugagan bo'lsa) Gemini'ga qayta ko'rsatiladi (sotuv/tovar_ai.py)
+		"*/15 * * * *": ["sotuv_crm.sotuv.stt.process_queue", "sotuv_crm.ai_qongiroq.tahlil.navbat",
+			"sotuv_crm.sotuv.tovar_ai.navbat"],
 		# Instagram lead-formalari: webhook kelmay qolgan lidlar ham murojaat bo'lib tushadi (sotuv/meta.py)
 		# AI qo'ng'iroq: ishchisi o'lib qolgan qo'ng'iroqlar «Xato» bilan yopiladi
 		"*/10 * * * *": ["sotuv_crm.sotuv.meta.poll_leads", "sotuv_crm.ai_qongiroq.avto.osilib_qolganlar"],
