@@ -12,7 +12,7 @@ import frappe
 from frappe import _
 from frappe.utils import cint, get_datetime, now_datetime, nowdate
 
-from sotuv_crm.ai_qongiroq import ishchi, korsatma, qoidalar
+from sotuv_crm.ai_qongiroq import eshitish, ishchi, korsatma, qoidalar
 
 DT = ishchi.DT
 ROLES = {"System Manager", "Marketplace Manager", "Shop Sales Manager"}
@@ -290,7 +290,7 @@ def gemini_boshlash(murojaat=None, ism=None, shop=None):
 		frappe.throw(frappe.utils.escape_html(str(e)), title=_("Gemini sessiyasi ochilmadi"))
 	frappe.db.set_value(DT, doc.name, "boshlandi", now_datetime(), update_modified=False)
 	return {"name": doc.name, "token": token, "url": gemini_live.WS_URL, "setup": gemini_live.mijoz_setup(setup),
-	        "salom": korsatma.salom(ctx), "maks_soniya": (cint(c.get("maks_daqiqa")) or 8) * 60,
+	        "salom": korsatma.salom(ctx), "eshitish": eshitish.rejim(c), "maks_soniya": (cint(c.get("maks_daqiqa")) or 8) * 60,
 	        "vaqt_tugadi": VAQT_TUGADI}
 
 
@@ -337,6 +337,21 @@ def gemini_ulandi(name):
 		store.set(holat="Gaplashmoqda", javob_berdi=now_datetime())
 		store.publish("ai_qongiroq_holat", {"holat": "Gaplashmoqda", "javob_berdi": str(now_datetime())})
 	return {"ok": True}
+
+
+@frappe.whitelist(methods=["POST"])
+def gemini_eshit(name, audio, savol=None):
+	"""«Aniq eshitish»: mijozning bitta gapi (16 kHz mono WAV, base64, ≤ 20 s) -> Gemini Flash -> matn. Qator qulflanmaydi
+	(so'rov 1–3 soniya) — faqat faol brauzer sinovi va yozish huquqi tekshiriladi. Bo'sh matn — shovqin.
+	Gemini xatosi (kalit, 429) istisno emas: {"matn": "", "xato": "<o'zbekcha xabar>"} — suhbat to'xtamasin."""
+	_check()
+	doc = frappe.get_doc(DT, name)
+	doc.check_permission("write")
+	if not (cint(doc.brauzer) and doc.provayder == "Gemini"):
+		frappe.throw(_("Bu Gemini sinovi emas"))
+	if doc.holat not in ishchi.FAOL:
+		frappe.throw(_("Sinov allaqachon tugagan"))
+	return eshitish.eshit(name, audio, savol, doc, ishchi.cfg())
 
 
 @frappe.whitelist(methods=["POST"])
@@ -457,7 +472,7 @@ def _gemini_yakunla(doc, sabab=None, xato=None, kirish_token=0, chiqish_token=0,
 
 OCHIQ = ("yoqilgan", "rejim", "sinov_raqamlar", "avto_qongiroq", "maks_daqiqa", "live_model", "ovoz", "backend_model",
          "store", "qoshimcha_korsatma", "sip_host", "sip_port", "sip_login", "chiquvchi_raqam", "twilio_account_sid",
-         "gemini_model", "gemini_ovoz")
+         "gemini_model", "gemini_ovoz", "gemini_eshitish", "gemini_stt_model")
 YASHIRIN = ("openai_api_kalit", "sip_parol", "twilio_auth_token", "gemini_api_kalit")
 
 

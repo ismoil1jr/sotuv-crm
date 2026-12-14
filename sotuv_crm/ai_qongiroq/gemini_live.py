@@ -17,7 +17,7 @@ import datetime
 
 import requests
 
-from sotuv_crm.ai_qongiroq import korsatma
+from sotuv_crm.ai_qongiroq import eshitish, korsatma
 
 DEFAULT_MODEL = "gemini-3.8-live"
 DEFAULT_VOICE = "Kore"
@@ -36,6 +36,9 @@ VAD = {"automaticActivityDetection": {"startOfSpeechSensitivity": "START_SENSITI
                                       "prefixPaddingMs": 300, "silenceDurationMs": 800}}
 # AudioTranscriptionConfig.languageCodes — BCP-47 ishora (API reference); bo'lmasa avtomatik aniqlash «Hola», «tutti» beradi
 KIRISH_TIL = ["uz", "ru"]
+# «Aniq» rejim: mijoz gapini Gemini Flash yozadi (eshitish.py), Live'ga tayyor matn keladi
+MATN_KIRISH = ("The customer's words reach you as already-transcribed TEXT messages (not audio): treat each message as "
+               "exactly what the customer said and answer it. You never hear the customer's voice yourself.")
 
 
 class GeminiError(Exception):
@@ -80,19 +83,24 @@ def _model(cfg):
 
 
 def setup(cfg, ctx):
-	"""BidiGenerateContentSetup (WebSocket'dagi "setup" xabari ichidagisi) — tokenga qulflanadi."""
-	return {
+	"""BidiGenerateContentSetup (WebSocket'dagi "setup" xabari ichidagisi) — tokenga qulflanadi.
+	«Aniq» rejimda (standart) mikrofon audiosi Live'ga yuborilmaydi: inputAudioTranscription so'ralmaydi, VAD
+	o'zgarishsiz qoladi (audio kelmasa ishga tushmaydi; matn navbati clientContent turnComplete bilan javob oldiradi)."""
+	aniq = eshitish.rejim(cfg) == "aniq"
+	out = {
 		"model": _model(cfg),
 		"generationConfig": {
 			"responseModalities": ["AUDIO"],
 			"speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": (cfg.get("gemini_ovoz") or DEFAULT_VOICE).strip()}}},
 		},
-		"systemInstruction": {"parts": [{"text": f"{korsatma.gemini_instructions(ctx)}\n\n{TIL}"}]},
+		"systemInstruction": {"parts": [{"text": f"{korsatma.gemini_instructions(ctx)}\n\n{TIL}" + (f"\n\n{MATN_KIRISH}" if aniq else "")}]},
 		"tools": [{"functionDeclarations": tools()}],
 		"realtimeInputConfig": VAD,
-		"inputAudioTranscription": {"languageCodes": KIRISH_TIL},
 		"outputAudioTranscription": {},
 	}
+	if not aniq:
+		out["inputAudioTranscription"] = {"languageCodes": KIRISH_TIL}
+	return out
 
 
 def mijoz_setup(full):

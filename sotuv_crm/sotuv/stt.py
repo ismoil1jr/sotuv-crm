@@ -273,7 +273,7 @@ def auto_models():
 	return flash + other
 
 
-def _call(model, content, mime, cfg, prompt=None, schema=None, parse=None, key=None):
+def _call(model, content, mime, cfg, prompt=None, schema=None, parse=None, key=None, timeout=300, config=None):
 	from sotuv_crm.telegram_bot import http  # faqat IPv4: IPv6 yo'li yo'q tarmoqda qotib qolmasin
 
 	if prompt is None:
@@ -289,8 +289,10 @@ def _call(model, content, mime, cfg, prompt=None, schema=None, parse=None, key=N
 	}
 	if schema:
 		body["generationConfig"]["responseSchema"] = schema
+	if config:  # qo'shimcha generationConfig (masalan thinkingConfig)
+		body["generationConfig"].update(config)
 	try:
-		r = http.post(API.format(model=model), headers={"x-goog-api-key": key or api_key()}, json=body, timeout=300)
+		r = http.post(API.format(model=model), headers={"x-goog-api-key": key or api_key()}, json=body, timeout=timeout)
 	except requests.RequestException as e:
 		raise SttError(_("Gemini'ga ulanib bo'lmadi: {0}").format(e.__class__.__name__), retry=True) from e
 	if r.status_code != 200:

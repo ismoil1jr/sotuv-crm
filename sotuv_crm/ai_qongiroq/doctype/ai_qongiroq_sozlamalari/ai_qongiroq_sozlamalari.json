@@ -30,6 +30,8 @@
   "gemini_model",
   "column_break_gemini",
   "gemini_ovoz",
+  "gemini_eshitish",
+  "gemini_stt_model",
   "section_sip",
   "twilio_account_sid",
   "twilio_auth_token",
@@ -202,6 +204,21 @@
    "label": "Gemini ovozi",
    "default": "Kore",
    "description": "Masalan: Kore, Aoede, Leda, Zephyr (ayol); Puck, Charon, Orus, Fenrir (erkak)"
+  },
+  {
+   "fieldname": "gemini_eshitish",
+   "fieldtype": "Select",
+   "label": "Gemini eshitishi",
+   "options": "Aniq (o‘zbekcha — Gemini Flash yozib beradi)\nTez (Gemini Live o‘zi eshitadi)",
+   "default": "Aniq (o‘zbekcha — Gemini Flash yozib beradi)",
+   "description": "Aniq: mijoz gapini Gemini Flash yozib beradi (o‘zbekchani to‘g‘ri tushunadi, ~1–2 soniya sekinroq). Tez: Gemini Live o‘zi eshitadi (o‘zbekchani buzib eshitishi mumkin)."
+  },
+  {
+   "fieldname": "gemini_stt_model",
+   "fieldtype": "Data",
+   "label": "Gemini eshitish modeli",
+   "default": "gemini-3.8-flash",
+   "description": "«Aniq» rejimda mijoz gapini yozadigan model (generateContent)."
   },
   {
    "fieldname": "section_sip",

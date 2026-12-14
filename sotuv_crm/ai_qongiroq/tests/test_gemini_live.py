@@ -66,7 +66,7 @@ class TestSetup(unittest.TestCase):
 		                       "silenceDurationMs": 800})
 
 	def test_instructions_and_both_transcriptions(self):
-		s = self.setup_()
+		s = self.setup_(gemini_eshitish="Tez (Gemini Live o‘zi eshitadi)")
 		text = s["systemInstruction"]["parts"][0]["text"]
 		self.assertIn("Dilnoza", text)
 		self.assertIn("UZBEK", text)  # rasmiy tavsiya: tilni ko'rsatmada qat'iy belgilash
@@ -75,6 +75,21 @@ class TestSetup(unittest.TestCase):
 		self.assertIn("NEVER speak Spanish", text)
 		self.assertIn("background noise", text)
 		self.assertNotIn("thinkingConfig", json.dumps(s))  # 3.8 Live'da qo'llab-quvvatlanmaydi
+
+	def test_accurate_mode_is_default_and_live_does_not_transcribe_input(self):
+		for cfg in ({}, {"gemini_eshitish": ""}, {"gemini_eshitish": "Aniq (o‘zbekcha — Gemini Flash yozib beradi)"}):
+			s = self.setup_(**cfg)
+			self.assertNotIn("inputAudioTranscription", s, cfg)  # Live eshitmaydi — matn Flash'dan keladi
+			self.assertEqual(s["outputAudioTranscription"], {})
+			self.assertEqual(s["generationConfig"]["responseModalities"], ["AUDIO"])
+			self.assertEqual(s["realtimeInputConfig"], g.VAD)
+			self.assertIn("TEXT messages", s["systemInstruction"]["parts"][0]["text"])
+			self.assertEqual(len(s["tools"][0]["functionDeclarations"]), len(korsatma.TOOLS))
+
+	def test_fast_mode_is_unchanged(self):
+		s = self.setup_(gemini_eshitish="Tez (Gemini Live o‘zi eshitadi)")
+		self.assertEqual(s["inputAudioTranscription"], {"languageCodes": ["uz", "ru"]})
+		self.assertNotIn("TEXT messages", s["systemInstruction"]["parts"][0]["text"])
 
 	def test_tools_are_gemini_schema(self):
 		decls = self.setup_()["tools"][0]["functionDeclarations"]
