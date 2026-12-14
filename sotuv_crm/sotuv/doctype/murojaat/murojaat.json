@@ -9,7 +9,13 @@
  "owner": "Administrator",
  "modified_by": "Administrator",
  "modified": "2026-12-14 12:00:00.000000",
- "links": [],
+ "links": [
+  {
+   "group": "Qo‘ng‘iroqlar",
+   "link_doctype": "AI Qongiroq",
+   "link_fieldname": "murojaat"
+  }
+ ],
  "states": [],
  "row_format": "Dynamic",
  "sort_field": "creation",

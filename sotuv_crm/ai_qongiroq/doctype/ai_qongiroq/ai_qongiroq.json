@@ -48,6 +48,7 @@
   "tasdiqlagan",
   "tasdiq_vaqti",
   "section_yozuv",
+  "yozuv_pleyer",
   "yozuv",
   "yozuv_manba",
   "transkript",
@@ -322,6 +323,11 @@
    "fieldname": "section_yozuv",
    "fieldtype": "Section Break",
    "label": "Yozuv va transkript"
+  },
+  {
+   "fieldname": "yozuv_pleyer",
+   "fieldtype": "HTML",
+   "label": "Yozuvni eshitish"
   },
   {
    "fieldname": "yozuv",

@@ -161,9 +161,12 @@ def murojaatga_yoz(name):
 	murojaat, xulosa = frappe.db.get_value(DT, name, ["murojaat", "tahlil_xulosa"])
 	if not (murojaat and xulosa and frappe.db.exists("Murojaat", murojaat)):
 		return False
-	content = IZOH.format(frappe.utils.escape_html(xulosa))
-	if frappe.db.exists("Comment", {"reference_doctype": "Murojaat", "reference_name": murojaat,
-	                                "comment_type": "Comment", "content": content}):
+	xulosa_html = IZOH.format(frappe.utils.escape_html(xulosa))
+	content = xulosa_html + "<br>" + _("Yozuvni eshitish va to‘liq suhbat:") + " " + frappe.utils.get_link_to_form(DT, name)
+	# Frappe saqlashda HTMLni qayta yozadi — shuning uchun aniq tenglik emas, «xulosa + shu yozuv havolasi» bo'yicha qidiramiz
+	mavjud = frappe.get_all("Comment", filters={"reference_doctype": "Murojaat", "reference_name": murojaat,
+	                                            "comment_type": "Comment", "content": ["like", "%/" + name + "%"]}, pluck="content")
+	if any(c.startswith(xulosa_html) for c in mavjud):
 		return False
 	frappe.get_doc({
 		"doctype": "Comment", "comment_type": "Comment", "reference_doctype": "Murojaat", "reference_name": murojaat,

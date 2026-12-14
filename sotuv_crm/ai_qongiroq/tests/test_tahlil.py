@@ -184,9 +184,10 @@ class TestTahlil(Base):
 
 
 class TestMurojaatIzohi(Base):
-	def izohlar(self, lead):
-		return frappe.get_all("Comment", filters={"reference_doctype": "Murojaat", "reference_name": lead,
-		                                          "comment_type": "Comment", "content": ["like", "%Gemini%"]}, pluck="content")
+	def izohlar(self, lead, name=None):
+		filters = {"reference_doctype": "Murojaat", "reference_name": lead, "comment_type": "Comment",
+		           "content": ["like", "%" + (name or "Gemini") + "%"]}
+		return frappe.get_all("Comment", filters=filters, pluck="content")
 
 	def test_summary_comment_added_once(self):
 		lead = frappe.db.get_value("Murojaat", {}, "name")
@@ -196,9 +197,19 @@ class TestMurojaatIzohi(Base):
 		with mock.patch("sotuv_crm.telegram_bot.http.post", return_value=gemini_javob(JAVOB)):
 			tahlil.tahlil_qil(name)
 			tahlil.tahlil_qil(name, force=True)
-		izohlar = self.izohlar(lead)
+		izohlar = self.izohlar(lead, name)
 		self.assertEqual(len(izohlar), 1)
 		self.assertIn("🤖 AI qo‘ng‘iroq xulosasi (Gemini): " + JAVOB["xulosa"], izohlar[0])
+
+	def test_summary_comment_links_to_call_record(self):
+		lead = frappe.db.get_value("Murojaat", {}, "name")
+		if not lead:
+			self.skipTest("Murojaat yo'q")
+		name = self.qongiroq(tahlil_holat="Navbatda", murojaat=lead)
+		self.run_tahlil_ok(name)
+		izoh = self.izohlar(lead, name)[0]
+		self.assertIn("Yozuvni eshitish va to‘liq suhbat:", izoh)
+		self.assertIn("/ai-qongiroq/" + name, izoh)
 
 	def test_summary_comment_is_html_escaped(self):
 		lead = frappe.db.get_value("Murojaat", {}, "name")
