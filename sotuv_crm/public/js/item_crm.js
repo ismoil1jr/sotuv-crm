@@ -2,7 +2,12 @@
 // (sotuv/murojaat.py: smm_link, reset_smm_key). Eski marketplace'dagi item_seller.js'ning CRM'ga kerakli qismi.
 (() => {
 	frappe.ui.form.on("Item", {
+		setup(frm) {
+			// AI mijozga narxni aytishi uchun narx bo'lishi shart (serverda majburiy emas: boshqa yo'llar bilan ham tovar yaratiladi)
+			frm.set_df_property("standard_rate", "reqd", 1);
+		},
 		refresh(frm) {
+			sheets_eslatma(frm);
 			ai_rasm_tugma(frm);
 			if (!frm.is_new() && !frm.doc.variant_of && frm.doc.shop
 				&& (frappe.user.has_role("Shop Seller") || frappe.user.has_role("System Manager") || frappe.user.has_role("Marketplace Manager"))) {
@@ -10,6 +15,21 @@
 			}
 		},
 	});
+
+	// Saqlangan tovarda: Tovar ID va uni Google Sheets'ga qayerga yozish kerakligi
+	function sheets_eslatma(frm) {
+		if (frm.is_new() || !frm.doc.mp_tovar_id) return;
+		const id = frappe.utils.escape_html(String(frm.doc.mp_tovar_id));
+		frm.set_intro(
+			`Tovar ID: <b>${id}</b> — Google Sheets’dagi <b>tovar_id</b> ustuniga (yoki varaq nomiga) shu raqamni yozing: ` +
+			`target murojaatlari shu tovarga tushadi. <a href="#" class="mp-nusxa">Nusxalash</a>`,
+			"blue"
+		);
+		frm.layout.wrapper.find(".mp-nusxa").off("click").on("click", (e) => {
+			e.preventDefault();
+			frappe.utils.copy_to_clipboard(String(frm.doc.mp_tovar_id));
+		});
+	}
 
 	// AI sotuvchi kartochkasi: rasmlarni Gemini'ga ko'rsatish (sotuv/tovar_ai.py). Natija tayyor bo'lganda forma o'zi yangilanadi
 	function ai_rasm_tugma(frm) {

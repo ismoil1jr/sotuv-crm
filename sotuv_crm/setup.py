@@ -27,11 +27,11 @@ CUSTOM_FIELDS = {
 		{
 			# Instagram AI katalogi (sotuv/ig_ai.catalog) faqat shu belgilangan tovarlarni biladi
 			"fieldname": "is_published",
-			"label": "Katalogda ko'rsatish",
+			"label": "Katalogda / AI sotsin",
 			"fieldtype": "Check",
 			"default": "1",
 			"insert_after": "shop",
-			"description": "Belgilansa: tovar Instagram AI katalogida (narx, bor/tugagan) ko'rinadi",
+			"description": "Belgilansa: AI shu tovarni biladi va sotadi (narx, bor/tugagan)",
 		},
 		{
 			# Katalogda ko'rinadi, lekin hali sotuvda yo'q: AI «hozircha tugagan» deydi
@@ -47,7 +47,7 @@ CUSTOM_FIELDS = {
 			# Instagram formasi (Google Sheets) murojaati qaysi tovar bo'yicha: SMM varaq/forma nomiga yoki tovar_id ustuniga
 			# shu raqamni yozadi (murojaat._item). Do'kon ichida takrorlanmaydi, bo'sh bo'lsa — o'zi beriladi (item_tovar_id)
 			"fieldname": "mp_tovar_id",
-			"label": "Tovar ID (reklama)",
+			"label": "Tovar ID",
 			"fieldtype": "Int",
 			"insert_after": "mp_tez_kunda",
 			"no_copy": 1,
@@ -56,7 +56,7 @@ CUSTOM_FIELDS = {
 			"in_standard_filter": 1,
 			"bold": 1,
 			"depends_on": "eval:!doc.variant_of",
-			"description": "Instagram formasi uchun qisqa raqam: SMM jadvalda (varaq nomi yoki tovar_id) shu raqamni yozadi — murojaat shu tovar bo'yicha tushadi. Bo'sh qoldirilsa — o'zi beriladi",
+			"description": "Google Sheets'dagi tovar_id ustuniga / varaq nomiga shu raqamni yozing — target murojaatlari shu tovarga tushadi. Bo'sh qoldirilsa — o'zi beriladi",
 		},
 		# --- «AI sotuvchi uchun»: tovar kartochkasi (Details tabida, standart `description`dan keyin) ---
 		{
@@ -240,6 +240,10 @@ def after_migrate():
 	from sotuv_crm.sotuv.murojaat import fill_tovar_ids
 
 	fill_tovar_ids()
+	# Oddiy «Tovar qo'shish» formasi: keraksiz tab va maydonlar yashiriladi (Property Setter)
+	from sotuv_crm.sotuv.tovar_forma import sozla
+
+	sozla()
 	# Eski «marketplace» saytidan o'tilgan bo'lsa: Meta App va Telegram bot sozlamalari (faqat bo'sh joyga)
 	from sotuv_crm.migratsiya import kochir_sozlamalar
 

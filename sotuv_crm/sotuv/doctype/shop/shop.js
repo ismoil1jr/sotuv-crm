@@ -75,7 +75,7 @@ async function sotuv_sheets(frm) {
 		</ol>
 		<div style="font-weight:600;margin-bottom:6px">${__("Tovar ID'lar")}</div>
 		<table class="table table-bordered table-sm small" style="margin-bottom:6px">${items}</table>
-		<p class="text-muted small">${__("ID tovar formasida («Tovar ID (reklama)») o'zgartiriladi. Jadvalda «tovar_id» ustuni bo'lsa — o'sha olinadi.")}</p>
+		<p class="text-muted small">${__("ID tovar formasida («Tovar ID») o'zgartiriladi. Jadvalda «tovar_id» ustuni bo'lsa — o'sha olinadi.")}</p>
 		<div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px">
 			<span style="font-weight:600">${__("Apps Script kodi")}</span>
 			<button class="btn btn-primary btn-sm" data-copy>${__("Kodni nusxalash")}</button>

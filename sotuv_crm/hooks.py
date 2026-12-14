@@ -195,16 +195,21 @@ doc_events = {
 	"Item": {
 		# Tovar do'konga o'zi biriktiriladi; Tovar ID (reklama) — do'kon ichida takrorlanmaydi
 		"before_insert": "sotuv_crm.permissions.item_before_insert",
-		"before_validate": "sotuv_crm.permissions.set_shop",
+		"before_validate": ["sotuv_crm.permissions.set_shop", "sotuv_crm.sotuv.tovar_forma.item_tayyorla"],
+		# Oddiy tovar formasi: «Sotish narxi» ↔ Item Price (AI shu narxni aytadi)
+		"onload": "sotuv_crm.sotuv.tovar_forma.item_onload",
 		# AI sotuvchi kartochkasi: rasmlar o'zgarsa Gemini'ga navbat; Instagram post havolalari bitta tovarga tegishli
 		"validate": [
 			"sotuv_crm.sotuv.murojaat.item_tovar_id",
 			"sotuv_crm.sotuv.tovar_ai.validate",
 			"sotuv_crm.sotuv.tovar_ai.ig_postlar_tekshir",
 		],
-		"on_update": "sotuv_crm.sotuv.tovar_ai.on_update",
+		"on_update": ["sotuv_crm.sotuv.tovar_ai.on_update", "sotuv_crm.sotuv.tovar_forma.item_narx"],
 	},
-	"Item Price": {"before_validate": "sotuv_crm.permissions.set_shop"},
+	"Item Price": {
+		"before_validate": "sotuv_crm.permissions.set_shop",
+		"on_update": "sotuv_crm.sotuv.tovar_forma.narx_tovarga",
+	},
 	# Yagona kompaniya: `shop` bo'sh bo'lsa «Asosiy do'kon» (Sotuv sozlamalari) qo'yiladi
 	"Murojaat": {"before_validate": "sotuv_crm.permissions.fill_shop"},
 	"Instagram Xabar": {"before_validate": "sotuv_crm.permissions.fill_shop"},
