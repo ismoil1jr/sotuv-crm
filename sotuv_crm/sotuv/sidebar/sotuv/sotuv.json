@@ -5,7 +5,7 @@
  "doctype": "Sidebar",
  "header_icon": "phone",
  "idx": 0,
- "modified": "2026-11-20 02:30:00.000000",
+ "modified": "2026-12-14 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Sotuv",
  "name": "Sotuv",
@@ -120,11 +120,53 @@
    "parentfield": "items",
    "parenttype": "Sidebar",
    "type": "Link",
+   "label": "Tovarlar",
+   "link_type": "DocType",
+   "icon": "package",
+   "link_to": "Item",
+   "idx": 8
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
+   "doctype": "Sidebar Item",
+   "parent": "Sotuv",
+   "parentfield": "items",
+   "parenttype": "Sidebar",
+   "type": "Link",
+   "label": "Tovar qo‘shish",
+   "link_type": "URL",
+   "icon": "plus",
+   "url": "/desk/item/new",
+   "idx": 9
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
+   "doctype": "Sidebar Item",
+   "parent": "Sotuv",
+   "parentfield": "items",
+   "parenttype": "Sidebar",
+   "type": "Link",
+   "label": "AI sotuvchi",
+   "link_type": "DocType",
+   "icon": "sparkles",
+   "link_to": "AI Sotuvchi",
+   "idx": 10
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
+   "doctype": "Sidebar Item",
+   "parent": "Sotuv",
+   "parentfield": "items",
+   "parenttype": "Sidebar",
+   "type": "Link",
    "label": "Do'konlar",
    "link_type": "DocType",
    "link_to": "Shop",
    "icon": "store",
-   "idx": 8
+   "idx": 11
   },
   {
    "child": 0,
@@ -138,7 +180,7 @@
    "link_type": "DocType",
    "link_to": "Telefoniya Sozlamalari",
    "icon": "settings",
-   "idx": 9
+   "idx": 12
   },
   {
    "child": 0,
@@ -152,7 +194,7 @@
    "link_type": "DocType",
    "link_to": "Sotuv Sozlamalari",
    "icon": "sliders-horizontal",
-   "idx": 10
+   "idx": 13
   },
   {
    "child": 0,
@@ -166,7 +208,7 @@
    "link_type": "DocType",
    "link_to": "AI Qongiroq Sozlamalari",
    "icon": "settings",
-   "idx": 11
+   "idx": 14
   }
  ]
 }

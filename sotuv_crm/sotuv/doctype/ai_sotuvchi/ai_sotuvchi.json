@@ -1,0 +1,127 @@
+{
+ "actions": [],
+ "creation": "2026-12-14 10:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "sb_kompaniya",
+  "kompaniya",
+  "sb_shartlar",
+  "yetkazish",
+  "tolov",
+  "qaytarish",
+  "cb_shartlar",
+  "ish_vaqti",
+  "aloqa",
+  "sb_uslub",
+  "sotuv_uslubi",
+  "sb_savollar",
+  "savol_javoblar"
+ ],
+ "fields": [
+  {
+   "fieldname": "sb_kompaniya",
+   "fieldtype": "Section Break",
+   "label": "Biz kimmiz"
+  },
+  {
+   "fieldname": "kompaniya",
+   "fieldtype": "Text",
+   "label": "Kompaniya haqida",
+   "description": "Kimmiz, nima sotamiz, nimasi bilan ajralib turamiz. Masalan: «Panda Books — bolalar kitoblari do‘koni, 2019-yildan beri…»"
+  },
+  {
+   "fieldname": "sb_shartlar",
+   "fieldtype": "Section Break",
+   "label": "Shartlar"
+  },
+  {
+   "fieldname": "yetkazish",
+   "fieldtype": "Small Text",
+   "label": "Yetkazib berish",
+   "description": "Qaysi shaharlarga, necha kunda, narxi, bepul bo‘lish sharti"
+  },
+  {
+   "fieldname": "tolov",
+   "fieldtype": "Small Text",
+   "label": "To‘lov usullari",
+   "description": "Naqd, karta, Click / Payme, oldindan to‘lov kerakmi"
+  },
+  {
+   "fieldname": "qaytarish",
+   "fieldtype": "Small Text",
+   "label": "Qaytarish, almashtirish, kafolat"
+  },
+  {
+   "fieldname": "cb_shartlar",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "ish_vaqti",
+   "fieldtype": "Data",
+   "label": "Ish vaqti",
+   "description": "Masalan: har kuni 09:00–20:00"
+  },
+  {
+   "fieldname": "aloqa",
+   "fieldtype": "Small Text",
+   "label": "Manzil, telefon, sayt",
+   "description": "AI shu raqam va manzillarni mijozga ayta oladi — boshqa raqamni aytmaydi"
+  },
+  {
+   "fieldname": "sb_uslub",
+   "fieldtype": "Section Break",
+   "label": "Sotuv uslubi"
+  },
+  {
+   "fieldname": "sotuv_uslubi",
+   "fieldtype": "Small Text",
+   "label": "Qo‘shimcha ko‘rsatma",
+   "description": "AI qanday sotsin: masalan «Har doim ikkinchi tovarni ham taklif qil», «Bugun hamma tovarga yetkazish bepul»"
+  },
+  {
+   "fieldname": "sb_savollar",
+   "fieldtype": "Section Break",
+   "label": "Ko‘p so‘raladigan savollar"
+  },
+  {
+   "fieldname": "savol_javoblar",
+   "fieldtype": "Table",
+   "label": "Savol va javoblar",
+   "options": "AI Sotuvchi Savol"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-14 10:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Sotuv",
+ "name": "AI Sotuvchi",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "Marketplace Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "Shop Seller",
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}
