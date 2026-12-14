@@ -23,6 +23,8 @@ def _shop():
 
 class Base(UnitTestCase):
 	def setUp(self):
+		self._oldingi_fayllar = frappe.get_all("File", filters={"attached_to_doctype": DT}, pluck="name")
+		self._oldingi_urllar = set(frappe.get_all("File", pluck="file_url"))
 		frappe.set_user("Administrator")
 		self.shop = _shop()
 		if not self.shop:
@@ -35,7 +37,11 @@ class Base(UnitTestCase):
 
 	def tearDown(self):
 		frappe.flags.ai_qongiroq_tezkor = False
-		for url in frappe.get_all("File", filters={"attached_to_doctype": DT}, pluck="file_url"):
+		# Faqat shu test yaratgan fayllar: haqiqiy qo'ng'iroq yozuvlari (2026-12-14 shu yerda o'chib ketgan) tegilmaydi
+		for url in frappe.get_all("File", filters={"attached_to_doctype": DT, "name": ["not in", self._oldingi_fayllar or [""]]},
+		                          pluck="file_url"):
+			if not url or url in self._oldingi_urllar:
+				continue
 			path = frappe.get_site_path(url.lstrip("/"))
 			if os.path.exists(path):
 				os.remove(path)

@@ -28,6 +28,8 @@ def gemini_javob(data, status=200):
 
 class Base(UnitTestCase):
 	def setUp(self):
+		self._oldingi_fayllar = frappe.get_all("File", filters={"attached_to_doctype": DT}, pluck="name")
+		self._oldingi_urllar = set(frappe.get_all("File", pluck="file_url"))
 		frappe.set_user("Administrator")
 		self._cache_get = type(frappe.cache).get_value.__get__(frappe.cache)
 		self.shop = frappe.db.get_value("Shop", {}, "name", order_by="creation asc")
@@ -49,7 +51,11 @@ class Base(UnitTestCase):
 		return self.pause if key == stt.PAUSE_KEY else self._cache_get(key, *a, **k)
 
 	def tearDown(self):
-		for url in frappe.get_all("File", filters={"attached_to_doctype": DT}, pluck="file_url"):
+		# Faqat shu test yaratgan fayllar: haqiqiy qo'ng'iroq yozuvlari (2026-12-14 shu yerda o'chib ketgan) tegilmaydi
+		for url in frappe.get_all("File", filters={"attached_to_doctype": DT, "name": ["not in", self._oldingi_fayllar or [""]]},
+		                          pluck="file_url"):
+			if not url or url in self._oldingi_urllar:
+				continue
 			path = frappe.get_site_path(url.lstrip("/"))
 			if os.path.exists(path):
 				os.remove(path)
