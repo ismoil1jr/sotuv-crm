@@ -6,6 +6,7 @@ Sotuv menejeri / admin.
 """
 
 import json
+import re
 
 import frappe
 from frappe import _
@@ -474,12 +475,28 @@ def sozlamalar():
 	return out
 
 
+TWILIO_SID = re.compile(r"^AC[0-9a-fA-F]{32}$")
+
+
+def _login_emas(sid=None, sip_login=None):
+	"""Brauzer (Firefox) ⚙ Sozlash oynasiga CRM logini va parolini o'zi to'ldirib qo'yadi — bunday qiymat saqlanmasin."""
+	maslahat = _("Brauzer CRM login-parolingizni o‘zi to‘ldirgan bo‘lishi mumkin — maydonni tozalab, to‘g‘ri qiymatni kiriting.")
+	if sid and not TWILIO_SID.match(sid):
+		frappe.throw(_("Twilio Account SID «AC» bilan boshlanadi va 34 belgidan iborat.") + " " + maslahat, title=_("Twilio"))
+	if sip_login and sip_login.lower() in {frappe.session.user.lower(), "administrator"}:
+		frappe.throw(_("SIP login CRM foydalanuvchi nomi bo‘lishi mumkin emas.") + " " + maslahat, title=_("SIP"))
+
+
 @frappe.whitelist(methods=["POST"])
 def sozlamalarni_saqlash(values):
 	"""Sahifadagi «⚙ Sozlash»: faqat berilgan maydonlar yoziladi; bo'sh qoldirilgan kalit/parol — eskisi qoladi."""
 	_check()
 	_only_admin()
 	values = frappe.parse_json(values) or {}
+	for k in ("twilio_account_sid", "sip_login"):
+		if isinstance(values.get(k), str):
+			values[k] = values[k].strip()
+	_login_emas(values.get("twilio_account_sid"), values.get("sip_login"))
 	doc = frappe.get_single(ishchi.SETTINGS)
 	for k in OCHIQ:
 		if k in values:
@@ -514,6 +531,7 @@ def twilio_sozlash(account_sid=None, auth_token=None, raqam_sotib_ol=0):
 	_only_admin()
 	from sotuv_crm.ai_qongiroq import twilio_sozla
 
+	_login_emas((account_sid or "").strip())
 	doc = frappe.get_single(ishchi.SETTINGS)
 	sid = (account_sid or "").strip() or doc.twilio_account_sid
 	token = (auth_token or "").strip() or doc.get_password("twilio_auth_token", raise_exception=False)

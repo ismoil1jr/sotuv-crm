@@ -154,6 +154,17 @@ class TestTuzatishlar(Base):
 		with self.assertRaises(frappe.ValidationError):
 			api.boshlash(telefon="+9998011026", shop=self.shop, simulyatsiya=1)
 
+	def test_settings_reject_browser_autofilled_login(self):
+		# 2026-12-14: Firefox ⚙ Sozlash oynasiga CRM logini (Administrator + parol) ni Twilio SID/token va SIP
+		# login/parol maydonlariga o'zi to'ldirgan va u saqlangan — bunday qiymatlar qabul qilinmasin
+		for values in ({"twilio_account_sid": "Administrator"}, {"sip_login": frappe.session.user}):
+			with self.assertRaises(frappe.ValidationError, msg=values):
+				api.sozlamalarni_saqlash(values)
+		with self.assertRaises(frappe.ValidationError):
+			api.twilio_sozlash(account_sid="Administrator", auth_token="x")
+		api.sozlamalarni_saqlash({"twilio_account_sid": " " + SID + " ", "sip_login": "aiqongiroq"})
+		self.assertEqual((ishchi.cfg()["twilio_account_sid"], ishchi.cfg()["sip_login"]), (SID, "aiqongiroq"))
+
 	def test_murojaat_shop_hidden_and_not_required_on_new_form(self):
 		# yagona kompaniya: do'kon formada ko'rinmaydi va majburiy emas (server «Asosiy do'kon»dan to'ldiradi)
 		df = frappe.get_meta("Murojaat").get_field("shop")

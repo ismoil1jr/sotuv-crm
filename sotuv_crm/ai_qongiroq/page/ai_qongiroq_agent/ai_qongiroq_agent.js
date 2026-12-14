@@ -745,9 +745,25 @@ class AIQongiroqAgent {
 		});
 		// Brauzer parol menejeri bu maydonlarga sayt login/parolini (Administrator + parol) o'zi yozib qo'ymasin:
 		// Chrome parol maydonlarida autocomplete="off"ni e'tiborsiz qoldiradi, "new-password"ni esa hurmat qiladi
-		for (const f of ["openai_api_kalit", "sip_parol", "twilio_auth_token", "gemini_api_kalit"]) d.fields_dict[f].$input.attr("autocomplete", "new-password");
-		d.fields_dict.sip_login.$input.attr("autocomplete", "off");
+		const parollar = ["openai_api_kalit", "sip_parol", "twilio_auth_token", "gemini_api_kalit"];
+		for (const f of parollar) d.fields_dict[f].$input.attr("autocomplete", "new-password");
+		for (const f of ["sip_login", "twilio_account_sid"]) d.fields_dict[f].$input.attr("autocomplete", "off");
+		// Firefox baribir to'ldiradi (2026-12-14: SID/token va SIP login/parolga Administrator + parol yozilgan edi) —
+		// foydalanuvchi o'zi yozmagan qiymatlarni ochilgandan keyin tozalaymiz
+		const yozdi = new Set();
+		for (const f of [...parollar, "sip_login", "twilio_account_sid"]) {
+			d.fields_dict[f].$input.on("keydown paste drop", () => yozdi.add(f));
+		}
+		const tozala = () => {
+			for (const f of parollar) if (!yozdi.has(f) && d.get_value(f)) d.set_value(f, "");
+			const login = (frappe.session.user || "").toLowerCase();
+			for (const f of ["sip_login", "twilio_account_sid"]) {
+				const v = (d.get_value(f) || "").trim().toLowerCase();
+				if (!yozdi.has(f) && v && (v === login || v === "administrator")) d.set_value(f, s[f] || "");
+			}
+		};
 		d.show();
+		for (const ms of [300, 1000, 2500]) setTimeout(tozala, ms);
 	}
 
 	async twilio_setup(d, save, buy = 0) {
