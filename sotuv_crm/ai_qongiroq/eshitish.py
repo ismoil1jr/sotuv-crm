@@ -69,8 +69,9 @@ def kontekst(savol, nomlar):
 	if savol:
 		out.append(f"AI agent mijozga oxirgi shuni aytgan edi (mijoz shunga javob beryapti): «{savol}»")
 	if nomlar:
-		out.append("Do'kon katalogidagi tovar nomlari (imlo uchun ishora; mijoz shulardan birini aytishi mumkin, "
-		           "aytmagan bo'lsa — qo'shma): " + "; ".join(nomlar))
+		out.append("Do'kon katalogidagi tovar nomlari (faqat imlo uchun ishora; mijoz katalogda yo'q tovarni ham "
+		           "so'rashi mumkin). Mijoz aytgan raqam va modelni («18», «s24», «Pro Max») katalogga moslab "
+		           "o'zgartirma — eshitilganini yoz; aytmagan nomni qo'shma: " + "; ".join(nomlar))
 	return ("\n" + "\n".join(out) + "\n") if out else ""
 
 

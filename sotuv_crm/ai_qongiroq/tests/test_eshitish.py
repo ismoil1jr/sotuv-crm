@@ -84,6 +84,8 @@ class TestYoz(UnitTestCase):
 		self.assertIn("Qaysi telefonni xohlaysiz?", parts[0]["text"])  # AI'ning oxirgi savoli
 		self.assertIn("iPhone 18 Pro Max; Samsung S26", parts[0]["text"])  # katalog nomlari
 		self.assertIn("lotin", parts[0]["text"])
+		# 2026-12-14 tajriba: lite model katalogdagi «17 Pro Max»ni ko'rib, mijozning «18 Pro Max»ini 17 deb yozdi
+		self.assertIn("katalogga moslab o'zgartirma", parts[0]["text"])
 		self.assertEqual(parts[1]["inline_data"]["mime_type"], "audio/wav")
 		self.assertEqual(base64.b64decode(parts[1]["inline_data"]["data"]), wav(1))
 		gen = body["generationConfig"]
