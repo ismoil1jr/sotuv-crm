@@ -89,7 +89,9 @@ class TestRules(unittest.TestCase):
 		for text in (korsatma.gemini_instructions(ctx), korsatma.backend_instructions(ctx)):
 			self.assertIn("HAR DOIM xayrlashishdan OLDIN", text)
 			self.assertIn("katalogdan_qidirish natijasida «aniq»: false", text)
-			self.assertIn("iPhone 17 Pro Max bor — 18 900 000 so‘m", text)
+			# S7a: misol tovarga bog'liq emas (Pandoo mijoziga «iPhone» aytilmasin)
+			self.assertIn("eng yaqini bor — [katalogdagi nomi], [narxi]", text)
+			self.assertNotIn("iPhone", text)
 			self.assertIn("hech qachon «yo‘q» dema", text)
 			self.assertIn("tovar_kodi — mijoz rozi bo‘lgan", text)
 

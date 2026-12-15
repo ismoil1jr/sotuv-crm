@@ -10,7 +10,9 @@ Hujjatlar (2026-11 tekshirilgan, aistudio.google.com/docs/live-api):
 * ulanish: …v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=<token>;
 * ovoz: kirish 16 kHz PCM16, chiqish 24 kHz PCM16; o'zbek tili (uz) rasmiy ro'yxatda;
 * languageCode (speechConfig) native audio modelda qo'llanmaydi — til ko'rsatmada qat'iy aytiladi;
-* realtimeInputConfig.automaticActivityDetection va inputAudioTranscription.languageCodes — API reference'da hujjatlangan.
+* realtimeInputConfig.automaticActivityDetection va inputAudioTranscription.languageCodes — API reference'da hujjatlangan;
+* realtimeInputConfig.activityHandling = NO_INTERRUPTION — «The model's response will not be interrupted» (2026-12-15
+  aistudio.google.com/api-reference/live tekshirilgan; standart START_OF_ACTIVITY_INTERRUPTS = «barge in»).
 """
 
 import datetime
@@ -31,19 +33,25 @@ WS_URL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguag
 BILLING = "https://aistudio.google.com/billing"
 # Paid tier, $ / 1M token (audio): kirish 3, chiqish 12 (≈ $0.005 va $0.018 daqiqasiga)
 KIRISH_NARX, CHIQISH_NARX = 3.0, 12.0
-TIL = ("RESPOND ONLY IN UZBEK (Latin script). Switch to Russian only if the customer clearly speaks full Russian "
-       "sentences (not a single word). NEVER speak Spanish, Italian, Portuguese, English or any other language. "
-       "If what you heard is unclear, very short or in another language (e.g. \"Hola\", \"tutti\"), treat it as "
-       "background noise: do not answer its content and do not switch language; ask once to repeat in Uzbek "
-       "(at most twice in a row), then continue with your previous question.")
-# Fon ovozlari va qisqa shovqin suhbatni ochmasin (aistudio.google.com/api-reference/live, 2026-12 tekshirilgan)
+TIL = ("LANGUAGE: Default Uzbek (Latin script). If the customer says a full, clear sentence in Russian or English, or asks "
+       "for that language, answer in that language and keep it until the customer switches again. A single foreign word "
+       "or an unclear sound (e.g. \"Hola\", \"tutti\") is noise, not a language switch: do not answer its content, ask "
+       "to repeat in the current language (at most twice in a row), then continue with your previous question. Never tell "
+       "the customer you cannot speak Russian or English. Never speak Spanish, Italian, Portuguese or any other language. "
+       "Product names and prices stay exactly as in the catalog.")
+# Fon ovozlari va qisqa shovqin suhbatni ochmasin; mijoz gapirsa ham AI gapini oxirigacha aytadi (NO_INTERRUPTION)
 VAD = {"automaticActivityDetection": {"startOfSpeechSensitivity": "START_SENSITIVITY_LOW",
-                                      "prefixPaddingMs": 300, "silenceDurationMs": 800}}
-# AudioTranscriptionConfig.languageCodes — BCP-47 ishora (API reference); bo'lmasa avtomatik aniqlash «Hola», «tutti» beradi
-KIRISH_TIL = ["uz", "ru"]
-# «Aniq» rejim: mijoz gapini Gemini Flash yozadi (eshitish.py), Live'ga tayyor matn keladi
+                                      "prefixPaddingMs": 300, "silenceDurationMs": 800},
+       "activityHandling": "NO_INTERRUPTION"}
+# AudioTranscriptionConfig.languageCodes — BCP-47 ishora (API reference); bo'lmasa avtomatik aniqlash «Hola», «tutti» beradi.
+# O'zbekcha (lotin), ruscha va inglizcha — S7a: faqat o'zbekcha mijozlarni qochiradi
+KIRISH_TIL = ["uz", "ru", "en"]
+# «Aniq» rejim: mijoz gapini Gemini Flash yozadi (eshitish.py), Live'ga tayyor matn keladi. [TIZIM] — sahifaning
+# ko'rsatmasi (masalan, AI gapirayotganda mijoz gapirib qolsa: «eshitmay qoldim» deyish), mijozning gapi emas
 MATN_KIRISH = ("The customer's words reach you as already-transcribed TEXT messages (not audio): treat each message as "
-               "exactly what the customer said and answer it. You never hear the customer's voice yourself.")
+               "exactly what the customer said and answer it. You never hear the customer's voice yourself. "
+               "A message that starts with [TIZIM] is an instruction from the system, not the customer's words: "
+               "follow it exactly and say only what it asks.")
 
 
 class GeminiError(Exception):
@@ -117,12 +125,13 @@ def oqim_model(cfg):
 
 
 def oqim_setup(cfg):
-	"""Transkripsiya sessiyasi setup'i (tokenga qulflanadi): faqat matn chiqishi, o'zbekcha eshitish. Ko'rsatma/asbob yo'q."""
+	"""Transkripsiya sessiyasi setup'i (tokenga qulflanadi): faqat matn chiqishi, o'zbek/rus/ingliz eshitish. Ko'rsatma/asbob
+	yo'q. «Aniq» rejimda bu faqat ekrandagi jonli (qisman) matn va zaxira: Live'ga boradigan matnni Gemini Flash yozadi."""
 	m = oqim_model(cfg)
 	if not m:
 		return None
 	return {"model": m, "generationConfig": {"responseModalities": ["TEXT"]},
-	        "inputAudioTranscription": {"languageCodes": ["uz"]}}
+	        "inputAudioTranscription": {"languageCodes": KIRISH_TIL}}
 
 
 def mijoz_setup(full):

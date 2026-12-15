@@ -6,15 +6,19 @@ bilan umumiy: sozlamalar, kalit, model + zaxira model, auto_models, xato xaritas
 * boshqa xato — «Xato» + tahlil_xato (qo'lda: «Gemini tahlilini qayta ishga tushirish»);
 * «Tayyor» qayta tahlil qilinmaydi (force bo'lmasa); xulosa Murojaat izohiga bir marta yoziladi.
 Yozuv stereo: chap kanal — mijoz, o'ng — AI (yozuv.py). OpenAI jonli transkripti ishora sifatida beriladi.
+Manzil xavfsizlik to'ri (S7a): butun yozuvdan mijoz aytgan manzil ham olinadi (tahlil_manzil). «Oladi» bo'lib, jonli
+suhbatda saqlangan toliq_manzil'dan farq qilsa — Murojaat izohiga ogohlantirish; toliq_manzil o'zi o'zgartirilmaydi.
 """
 
 import json
 import os
+import re
 
 import frappe
 from frappe import _
 from frappe.utils import cint
 
+from sotuv_crm.ai_qongiroq.transkript import toza
 from sotuv_crm.sotuv import stt
 
 DT = "AI Qongiroq"
@@ -23,6 +27,7 @@ MIMES = {".webm": "audio/webm", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".mp4
          ".wav": "audio/wav", ".mp3": "audio/mp3"}
 HINT_MAX = 6000
 IZOH = "🤖 AI qo‘ng‘iroq xulosasi (Gemini): {0}"
+MANZIL_FARQ = "⚠️ Qo‘ng‘iroqdan keyingi tahlilda manzil boshqacha eshitildi: {0}. Menejer tekshirsin."
 
 PROMPT = """Bu — internet-do'kon AI sotuv agenti bilan mijoz o'rtasidagi telefon suhbatining STEREO yozuvi (O'zbekiston).
 CHAP kanal — "Mijoz" (mijoz ovozi), O'NG kanal — "AI" (sotuv agenti). Kanallarni aralashtirma.
@@ -34,6 +39,9 @@ Asosiy til: o'zbek (lotin yozuvida); suhbat aralash (o'zbekcha-ruscha) bo'lishi 
 2. "xulosa" — o'zbek tilida 2–3 jumla: mijoz nima xohladi, natija nima bo'ldi (oladimi/yo'qmi, kelishilgan tovar, soni,
    manzil, qayta qo'ng'iroq vaqti), keyingi qadam nima.
    Suhbat bo'lmasa (jimlik, avtojavob, ovozli pochta) — faqat shuni yoz.
+3. "manzil" — mijoz aytgan yetkazish manzili bitta qatorda (viloyat yoki shahar, tuman, mahalla, ko'cha, uy, xonadon,
+   mo'ljal), mijozning O'Z OVOZIDAN eshitilganidek: ko'cha va mahalla nomlarini aynan yoz. AI o'qib bergan manzil xato
+   bo'lishi mumkin — mijoz tuzatgan bo'lsa, oxirgi to'g'ri variantni yoz. Manzil aytilmagan bo'lsa — bo'sh ("").
 
 Quyida AI agentning jonli transkripti (ishora). AI gaplari aniq — yaqqol xato bo'lmasa, aynan shundayicha qoldir.
 Mijoz gaplari ko'pincha noto'g'ri tushingan — ularni audiodan o'zing eshitib yoz.
@@ -54,13 +62,15 @@ SCHEMA = {
 			},
 		},
 		"xulosa": {"type": "STRING"},
+		"manzil": {"type": "STRING"},
 	},
-	"required": ["gaplar", "xulosa"],
+	"required": ["gaplar", "xulosa", "manzil"],
 }
 
 
 def _parse(data):
-	"""Gemini javobi -> {"gaplar": [...], "xulosa": str}. JSON bo'lmasa yoki bo'sh bo'lsa — SttError (qayta urinilmaydi)."""
+	"""Gemini javobi -> {"gaplar": [...], "xulosa": str, "manzil": str}. JSON bo'lmasa yoki bo'sh bo'lsa — SttError
+	(qayta urinilmaydi). Sahna matnlari («This call has been completed.», «<no speech>») olib tashlanadi."""
 	try:
 		out = json.loads(stt.response_text(data))
 	except ValueError:
@@ -69,13 +79,13 @@ def _parse(data):
 		raise stt.SttError(_("Gemini javobi noto‘g‘ri tuzilgan"))
 	gaplar = []
 	for g in out.get("gaplar") or []:
-		matn = str((g or {}).get("matn") or "").strip() if isinstance(g, dict) else ""
+		matn = toza(str((g or {}).get("matn") or "")).strip() if isinstance(g, dict) else ""
 		if matn:
 			gaplar.append({"kim": "AI" if str(g.get("kim")).strip().lower() == "ai" else "Mijoz", "matn": matn})
 	xulosa = str(out.get("xulosa") or "").strip()
 	if not gaplar and not xulosa:
 		raise stt.SttError(_("Gemini bo‘sh javob qaytardi"))
-	return {"gaplar": gaplar, "xulosa": xulosa}
+	return {"gaplar": gaplar, "xulosa": xulosa, "manzil": " ".join(str(out.get("manzil") or "").split())[:500]}
 
 
 def mime(url):
@@ -162,7 +172,7 @@ def tahlil_qil(name, force=False):
 	transkript = "\n".join(f"{g['kim']}: {g['matn']}" for g in result["gaplar"])
 	doc.db_set({
 		"tahlil_holat": "Tayyor", "tahlil_transkript": transkript, "tahlil_xulosa": result["xulosa"],
-		"tahlil_model": model, "tahlil_xato": None,
+		"tahlil_manzil": result.get("manzil") or None, "tahlil_model": model, "tahlil_xato": None,
 	}, update_modified=False)
 	murojaatga_yoz(doc.name)
 	_xabar(doc.name, "Tayyor")
@@ -183,13 +193,30 @@ def _xabar(name, holat):
 	frappe.publish_realtime("ai_qongiroq_tahlil", {"name": name, "tahlil_holat": holat}, doctype=DT, docname=name)
 
 
+def _manzil_kalit(text):
+	"""Solishtirish uchun: kichik harf, apostrof turlarisiz, tinish belgilari va ortiqcha bo'shliqlarsiz so'zlar."""
+	text = re.sub(r"[‘’ʻʼ`´'ʹ]", "", str(text or "").lower())
+	return re.sub(r"[\W_]+", " ", text).split()
+
+
+def manzil_farqi(natija, toliq_manzil, tahlil_manzil):
+	"""Ogohlantirish matni (escape qilinmagan) yoki None: faqat «Oladi», tahlilda manzil bor va saqlanganidan farqli."""
+	if natija != "Oladi" or not _manzil_kalit(tahlil_manzil) or _manzil_kalit(tahlil_manzil) == _manzil_kalit(toliq_manzil):
+		return None
+	return MANZIL_FARQ.format(str(tahlil_manzil).strip().rstrip(" ."))
+
+
 def murojaatga_yoz(name):
-	"""Tayyor xulosa — Murojaat tarixiga izoh sifatida (bir marta; qayta tahlilda matn o'zgarmasa takrorlanmaydi)."""
-	murojaat, xulosa = frappe.db.get_value(DT, name, ["murojaat", "tahlil_xulosa"])
+	"""Tayyor xulosa — Murojaat tarixiga izoh sifatida (bir marta; qayta tahlilda matn o'zgarmasa takrorlanmaydi).
+	Tahlilda eshitilgan manzil saqlanganidan farq qilsa — shu izohga ogohlantirish qo'shiladi."""
+	row = frappe.db.get_value(DT, name, ["murojaat", "tahlil_xulosa", "natija", "toliq_manzil", "tahlil_manzil"], as_dict=True)
+	murojaat, xulosa = row.murojaat, row.tahlil_xulosa
 	if not (murojaat and xulosa and frappe.db.exists("Murojaat", murojaat)):
 		return False
 	xulosa_html = IZOH.format(frappe.utils.escape_html(xulosa))
-	content = xulosa_html + "<br>" + _("Yozuvni eshitish va to‘liq suhbat:") + " " + frappe.utils.get_link_to_form(DT, name)
+	farq = manzil_farqi(row.natija, row.toliq_manzil, row.tahlil_manzil)
+	content = (xulosa_html + ("<br>" + frappe.utils.escape_html(farq) if farq else "") + "<br>"
+	           + _("Yozuvni eshitish va to‘liq suhbat:") + " " + frappe.utils.get_link_to_form(DT, name))
 	# Frappe saqlashda HTMLni qayta yozadi — shuning uchun aniq tenglik emas, «xulosa + shu yozuv havolasi» bo'yicha qidiramiz
 	mavjud = frappe.get_all("Comment", filters={"reference_doctype": "Murojaat", "reference_name": murojaat,
 	                                            "comment_type": "Comment", "content": ["like", "%/" + name + "%"]}, pluck="content")

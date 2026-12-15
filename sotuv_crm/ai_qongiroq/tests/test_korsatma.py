@@ -84,7 +84,7 @@ class TestGemini(unittest.TestCase):
 
 	def test_single_layer_instructions_carry_conversation_and_tool_rules(self):
 		text = korsatma.gemini_instructions(CTX)
-		for needle in ("Pandoo", "Dilnoza", "Panda Books", "PB-1", "189 000", "2026-11-20", "o‘zbek tilida",
+		for needle in ("Pandoo", "Dilnoza", "Panda Books", "PB-1", "189 000", "2026-11-20", "o‘zbek tili",
 		               "katalogdan_qidirish", "manzilni_saqlash", "manzilni_tasdiqlash", "natijani_saqlash",
 		               "qongiroqni_tugatish"):
 			self.assertIn(needle, text)
@@ -147,11 +147,12 @@ class TestPersona(unittest.TestCase):
 			               "ko‘pi bilan 2 marta", "ikki martadan ortiq so‘rama", "o‘ylab topma"):
 				self.assertIn(needle, text)
 
-	def test_uzbek_only_and_noise_rules(self):
+	def test_language_and_noise_rules(self):
+		# S7a: «faqat o‘zbek» olib tashlandi — standart o‘zbekcha, to‘liq rus/ingliz jumlasida o‘sha tilga o‘tadi
 		for text in (korsatma.live_instructions(CTX), korsatma.gemini_instructions(CTX)):
-			self.assertIn("FAQAT o‘zbek tilida", text)
-			self.assertIn("to‘liq rus jumlalari", text)
-			self.assertIn("ispan, italyan, portugal", text)
+			self.assertNotIn("FAQAT o‘zbek tilida", text)
+			self.assertIn("rus yoki ingliz", text)
+			self.assertIn("Ispan, italyan, portugal", text)
 			self.assertIn("«Hola», «tutti», «¿Cómo?»", text)
 			self.assertIn("Kechirasiz, yaxshi eshitilmadi, qaytarib aytolasizmi?", text)
 			self.assertIn("ikki marta", text)

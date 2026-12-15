@@ -158,7 +158,8 @@ class Asboblar:
 			"natija": natija,
 			"tovar": item["kod"] if item else (code or None),
 			"tovar_nomi": item["nom"] if item else None,
-			"soni": min(max(int(soni or 1), 1), 99) if natija == "Oladi" else None,
+			# soni — Int ustun (NOT NULL): olmasa 0, None yozilsa IntegrityError 1048 va natija saqlanmay qoladi (2026-12-15)
+			"soni": min(max(int(soni or 1), 1), 99) if natija == "Oladi" else 0,
 			"keyingi_qongiroq": self._sana(keyingi_qongiroq) if natija == "Keyinroq" else None,
 			"izoh": (izoh or "").strip()[:500] or None,
 			"xulosa": (xulosa or "").strip()[:1000] or None,

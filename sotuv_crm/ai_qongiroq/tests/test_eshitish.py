@@ -74,10 +74,10 @@ class TestYoz(UnitTestCase):
 
 	def test_prompt_has_context_vocabulary_and_audio(self):
 		(matn, model), fake = self.call([reply("Ha, albatta")])
-		self.assertEqual((matn, model), ("Ha, albatta", "gemini-3.1-flash-lite"))
+		self.assertEqual((matn, model), ("Ha, albatta", eshitish.DEFAULT_MODEL))
 		url, = fake.call_args.args
 		body = fake.call_args.kwargs["json"]
-		self.assertIn("gemini-3.1-flash-lite:generateContent", url)
+		self.assertIn(f"{eshitish.DEFAULT_MODEL}:generateContent", url)
 		self.assertEqual(fake.call_args.kwargs["headers"], {"x-goog-api-key": self.KEY})
 		self.assertEqual(fake.call_args.kwargs["timeout"], eshitish.TIMEOUT)
 		parts = body["contents"][0]["parts"]
@@ -114,7 +114,7 @@ class TestYoz(UnitTestCase):
 
 	def test_missing_model_falls_back_to_default(self):
 		(_r, model), fake = self.call([Resp(404, {"error": {"message": "nope"}}), reply("ok")], cfg={"gemini_stt_model": "gemini-x"})
-		self.assertEqual(model, "gemini-3.1-flash-lite")
+		self.assertEqual(model, eshitish.DEFAULT_MODEL)
 		self.assertIn("gemini-x:generateContent", fake.call_args_list[0].args[0])
 
 	def test_quota_message_is_uzbek_and_key_is_not_leaked(self):
@@ -158,13 +158,13 @@ class TestEndpoint(Base):
 		self.assertNotIn("inputAudioTranscription", m.call_args_list[0].args[1])  # asosiy Live sessiya (birinchi token)
 		res, fake = self.ask(savol="Nechta kerak?")
 		self.assertEqual(res["matn"], "Ha, albatta")
-		self.assertEqual(res["model"], "gemini-3.1-flash-lite")
+		self.assertEqual(res["model"], eshitish.DEFAULT_MODEL)
 		self.assertNotIn(self.KEY, json.dumps(res))
 		self.assertIn("Nechta kerak?", fake.call_args.kwargs["json"]["contents"][0]["parts"][0]["text"])
 
 	def test_noise_returns_empty(self):
 		res, _f = self.ask(responses=[reply("")])
-		self.assertEqual(res, {"matn": "", "model": "gemini-3.1-flash-lite", "ms": res["ms"]})
+		self.assertEqual(res, {"matn": "", "model": eshitish.DEFAULT_MODEL, "ms": res["ms"]})
 
 	def test_quota_returns_uzbek_error_without_raising(self):
 		res, _f = self.ask(responses=[Resp(429, {"error": {"message": "quota"}})])
@@ -235,7 +235,7 @@ class TestOqimEndpoint(Base):
 		self.assertIsNone(r["oqim_xato"])
 		locked = fake.call_args_list[1].args[1]
 		self.assertEqual(locked["generationConfig"]["responseModalities"], ["TEXT"])
-		self.assertEqual(locked["inputAudioTranscription"], {"languageCodes": ["uz"]})
+		self.assertEqual(locked["inputAudioTranscription"], {"languageCodes": ["uz", "ru", "en"]})
 		self.assertNotIn(self.KEY, json.dumps(r))
 
 	def test_model_setting_is_used_and_saved(self):

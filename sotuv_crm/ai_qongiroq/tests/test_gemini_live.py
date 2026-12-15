@@ -62,6 +62,7 @@ class TestSetup(unittest.TestCase):
 
 	def test_vad_ignores_noise_and_short_sounds(self):
 		vad = self.setup_()["realtimeInputConfig"]["automaticActivityDetection"]
+		self.assertEqual(self.setup_()["realtimeInputConfig"]["activityHandling"], "NO_INTERRUPTION")  # S7a: gap bo'linmaydi
 		self.assertEqual(vad, {"startOfSpeechSensitivity": "START_SENSITIVITY_LOW", "prefixPaddingMs": 300,
 		                       "silenceDurationMs": 800})
 
@@ -69,11 +70,11 @@ class TestSetup(unittest.TestCase):
 		s = self.setup_(gemini_eshitish="Tez (Gemini Live o‘zi eshitadi)")
 		text = s["systemInstruction"]["parts"][0]["text"]
 		self.assertIn("Dilnoza", text)
-		self.assertIn("UZBEK", text)  # rasmiy tavsiya: tilni ko'rsatmada qat'iy belgilash
+		self.assertIn("Default Uzbek", text)  # rasmiy tavsiya: tilni ko'rsatmada aniq belgilash
 		self.assertEqual(s["outputAudioTranscription"], {})
-		self.assertEqual(s["inputAudioTranscription"], {"languageCodes": ["uz", "ru"]})  # API reference: AudioTranscriptionConfig
-		self.assertIn("NEVER speak Spanish", text)
-		self.assertIn("background noise", text)
+		self.assertEqual(s["inputAudioTranscription"], {"languageCodes": ["uz", "ru", "en"]})  # API reference: AudioTranscriptionConfig
+		self.assertIn("Never speak Spanish", text)
+		self.assertIn("noise", text)
 		self.assertNotIn("thinkingConfig", json.dumps(s))  # 3.8 Live'da qo'llab-quvvatlanmaydi
 
 	def test_accurate_mode_is_default_and_live_does_not_transcribe_input(self):
@@ -88,7 +89,7 @@ class TestSetup(unittest.TestCase):
 
 	def test_fast_mode_is_unchanged(self):
 		s = self.setup_(gemini_eshitish="Tez (Gemini Live o‘zi eshitadi)")
-		self.assertEqual(s["inputAudioTranscription"], {"languageCodes": ["uz", "ru"]})
+		self.assertEqual(s["inputAudioTranscription"], {"languageCodes": ["uz", "ru", "en"]})
 		self.assertNotIn("TEXT messages", s["systemInstruction"]["parts"][0]["text"])
 
 	def test_tools_are_gemini_schema(self):
@@ -128,7 +129,7 @@ class TestOqimSetup(unittest.TestCase):
 		s = g.oqim_setup({})
 		self.assertEqual(s["model"], "models/gemini-3.5-transcribe-live")
 		self.assertEqual(s["generationConfig"], {"responseModalities": ["TEXT"]})
-		self.assertEqual(s["inputAudioTranscription"], {"languageCodes": ["uz"]})
+		self.assertEqual(s["inputAudioTranscription"], {"languageCodes": ["uz", "ru", "en"]})
 		for k in ("systemInstruction", "tools", "outputAudioTranscription"):
 			self.assertNotIn(k, s)
 

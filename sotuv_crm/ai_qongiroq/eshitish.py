@@ -22,8 +22,11 @@ from sotuv_crm.sotuv import stt
 
 TEZ = "Tez (Gemini Live o‘zi eshitadi)"
 ANIQ = "Aniq (o‘zbekcha — Gemini Flash yozib beradi)"
-DEFAULT_MODEL = "gemini-3.1-flash-lite"  # 2026-12-14 o'lchov: o'zbekchani to'g'ri yozdi, ~2 s (gemini-3.8-flash 3–16 s, 8 s dan oshardi)
-ZAXIRA = ("gemini-3.6-flash", "gemini-3.8-flash")
+# 2026-12-15 o'lchov (5 ta haqiqiy qo'ng'iroq, 34 gap, tahlil_transkript bilan solishtirildi): gemini-3.6-flash —
+# muhim so'zlar (model, raqam, ha/yo'q, ru/en) 23–24/29, mediana ~2.1 s, p90 ~2.5 s; 3.1-flash-lite 20–21/29 (ruschani
+# lotin harfida yozadi, katalog nomini o'ylab topadi), 3.8-flash 23/29 lekin mediana 3.3–3.6 s; oqim (transcribe-live) 18/29
+DEFAULT_MODEL = "gemini-3.6-flash"
+ZAXIRA = ("gemini-3.5-flash", "gemini-3.1-flash-lite")
 RATE = 16000
 MAX_SECONDS = 20
 MAX_BYTES = MAX_SECONDS * RATE * 2 + 44 + 2048
@@ -33,16 +36,21 @@ TOTAL_MAX = 400
 NOMLAR_MAX = 60
 
 PROMPT = """Bu — internet-do'kon AI sotuv agenti bilan telefonda gaplashayotgan MIJOZNING bitta gapi (O'zbekiston).
-Mijoz asosan o'zbekcha (lotin yozuvida) gapiradi, ba'zan ruscha so'z aralashtiradi.
+Mijoz o'zbekcha, ruscha yoki inglizcha gapirishi mumkin (ba'zan aralashtiradi).
 
 Mijoz aynan nima degan bo'lsa, shuni yoz — tarjima qilma, o'zingdan qo'shma, to'ldirma, to'g'rilama.
-- O'zbekcha — lotin yozuvida; ruscha so'z — rus yozuvida; raqamlar raqam bilan («18», «6s», «12-uy»).
-- Brend va mahsulot nomlarini to'g'ri yoz (iPhone, Samsung, Pro Max…).
+- O'zbekcha — lotin yozuvida (o', g'); ruscha — rus yozuvida (kirill); inglizcha — inglizcha.
+- Raqamlar raqam bilan («2», «18», «12-uy», «257-uy»).
+- Brend, tovar va kitob nomlarini (inglizcha nomlar ham) to'g'ri imlo bilan yoz.
 - Faqat shovqin, nafas, yo'tal, musiqa yoki tushunib bo'lmaydigan tovush bo'lsa — bo'sh matn («») qaytar.
 {kontekst}
 Faqat JSON qaytar: {{"matn": "..."}}"""
 
 SCHEMA = {"type": "OBJECT", "properties": {"matn": {"type": "STRING"}}, "required": ["matn"]}
+# AI oxirgi gapida manzil so'ragan bo'lsa — ko'cha/mahalla nomi va uy raqami aynan yozilsin (2026-12-15: «Ulug'bek
+# ko'chasi» -> «Ulg'ay ko'chasi» bo'lib saqlangan). «uy» — alohida so'z sifatida («buyurtma» emas)
+MANZIL_RE = re.compile(r"(manzil|ko['‘’ʻʼ`]?cha|mahalla|\buy\b|mo['‘’ʻʼ`]?ljal|viloyat|tuman|адрес|улиц|address|street)", re.I)
+MANZIL_HINT = "mijoz manzil aytmoqda: ko‘cha/mahalla nomlari va uy raqami; eshitilganini aynan yoz"
 
 
 def rejim(cfg):
@@ -68,6 +76,8 @@ def kontekst(savol, nomlar):
 	out = []
 	if savol:
 		out.append(f"AI agent mijozga oxirgi shuni aytgan edi (mijoz shunga javob beryapti): «{savol}»")
+		if MANZIL_RE.search(savol):
+			out.append(f"Diqqat — {MANZIL_HINT}.")
 	if nomlar:
 		out.append("Do'kon katalogidagi tovar nomlari (faqat imlo uchun ishora; mijoz katalogda yo'q tovarni ham "
 		           "so'rashi mumkin). Mijoz aytgan raqam va modelni («18», «s24», «Pro Max») katalogga moslab "

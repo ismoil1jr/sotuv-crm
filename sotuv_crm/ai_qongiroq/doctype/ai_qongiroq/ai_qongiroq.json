@@ -56,6 +56,7 @@
   "tahlil_holat",
   "tahlil_transkript",
   "tahlil_xulosa",
+  "tahlil_manzil",
   "tahlil_model",
   "tahlil_xato",
   "section_texnik",
@@ -373,6 +374,13 @@
    "read_only": 1
   },
   {
+   "fieldname": "tahlil_manzil",
+   "fieldtype": "Small Text",
+   "label": "Gemini eshitgan manzil",
+   "read_only": 1,
+   "description": "Qo‘ng‘iroqdan keyingi tahlilda (butun yozuvdan) mijoz aytgan manzil. To‘liq manzil avtomatik o‘zgartirilmaydi — farq qilsa menejer tekshiradi."
+  },
+  {
    "fieldname": "tahlil_model",
    "fieldtype": "Data",
    "label": "Gemini modeli",
@@ -440,7 +448,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-14 12:00:00.000000",
+ "modified": "2026-12-15 14:30:00.000000",
  "modified_by": "Administrator",
  "module": "AI Qongiroq",
  "name": "AI Qongiroq",
