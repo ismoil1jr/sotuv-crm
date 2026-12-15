@@ -318,7 +318,8 @@ class TestKartaPrompt(UnitTestCase):
 	def test_no_card_no_block_and_instructions_mention_card_rules(self):
 		text = korsatma.gemini_instructions({**self.CTX, "tovar_karta": None})
 		self.assertNotIn("Mijoz qiziqqan tovar kartasi (", text)
-		self.assertIn("«tugagan» bo‘lsa, shu toifadagi o‘xshash tovarni", text)
+		self.assertIn("«tugagan» yoki yo‘q bo‘lsa, mijozni qo‘yib yuborma: shu toifadagi eng yaqin BOR tovarni", text)
+		self.assertIn("tovar kelganda xabar berish", text)
 		self.assertIn("Rasmda ko‘rinishi", text)
 
 	def test_instagram_prompt_has_card(self):
