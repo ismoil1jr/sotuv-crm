@@ -53,6 +53,12 @@ const AIQ_ASBOB = {
 	natijani_saqlash: "📝 Natijani yozdi",
 	qongiroqni_tugatish: "📴 Qo‘ng‘iroqni tugatdi",
 };
+// Qo'ng'iroqdan keyingi tahlil manzili jonli yig'ilgan manzildan farq qilsa — o'sha matn (aks holda "")
+function aiq_manzil_farq(d) {
+	const norm = (x) => String(x || "").toLowerCase().replace(/[‘’ʻʼ`´']/g, "'").replace(/[^\p{L}\p{N}']+/gu, " ").trim();
+	if (d.natija !== "Oladi" || !d.tahlil_manzil || !d.toliq_manzil) return "";
+	return norm(d.tahlil_manzil) === norm(d.toliq_manzil) ? "" : d.tahlil_manzil;
+}
 const aiq_esc = (v) => frappe.utils.escape_html(v == null ? "" : String(v));
 
 // Mikrofon jim bo'lsa ogohlantirish: daraja AIQ_JIM_DB dan past bo'lib AIQ_JIM_MS davom etsa, sahifada banner chiqadi
@@ -455,7 +461,7 @@ class AIQongiroqAgent {
 		</section>`;
 		const yozuv = `<section class="aiq-card">
 			<div class="aiq-card-title">🎧 ${__("Yozuv")}</div>
-			${d.yozuv ? `<audio controls preload="none" src="${aiq_esc(d.yozuv)}"></audio>
+			${d.yozuv ? `${mp.voice_note(d.yozuv, { date: d.boshlandi ? frappe.datetime.str_to_user(d.boshlandi) : "" })}
 				<div class="text-muted small">${__("Chap quloq — mijoz, o‘ng quloq — AI")}${d.yozuv_manba ? " · " + aiq_esc(d.yozuv_manba) : ""}</div>`
 				: `<div class="text-muted small">${AIQ_LIVE.includes(d.holat) ? __("Qo‘ng‘iroq tugagach paydo bo‘ladi") : __("Yozuv yo‘q")}</div>`}
 		</section>`;
@@ -463,7 +469,9 @@ class AIQongiroqAgent {
 		const tahlil = d.tahlil_holat ? `<section class="aiq-card aiq-tahlil">
 			<div class="aiq-card-title">✨ ${__("Gemini xulosasi")} ${aiq_pill(d.tahlil_holat, { Tayyor: "green", Navbatda: "orange", Xato: "red" }[d.tahlil_holat])}</div>
 			<div class="aiq-note aiq-tahlil-xulosa"></div>
-			<div class="aiq-tahlil-gaplar"></div>
+			<div class="aiq-tahlil-manzil"></div>
+			<div class="text-muted small" style="margin-top:8px">${__("Transkript (nutq → matn)")}</div>
+			<div class="like-disabled-input aiq-tahlil-gaplar" style="white-space:pre-wrap;height:auto;min-height:0;max-height:none;line-height:1.5;padding:8px 10px"></div>
 		</section>` : "";
 		const jurnal = (d.jurnal || []).filter((j) => j.asbob || j.xato);
 		const journal = `<section class="aiq-card">
@@ -484,6 +492,7 @@ class AIQongiroqAgent {
 			<div class="aiq-kv"><span>${__("Session")}</span><b class="small">${aiq_esc(d.session_id || "—")}</b></div>
 		</section>`;
 		$side.html(manzil + natija + tahlil + yozuv + journal + tech);
+		mp.voice_init($side);
 		this.fill_tahlil($side, d);
 		$side.find("[data-confirm]").on("click", () => this.confirm_dialog());
 	}
@@ -498,14 +507,15 @@ class AIQongiroqAgent {
 		} else {
 			$card.find(".aiq-tahlil-xulosa").text(d.tahlil_xulosa || "");
 		}
+		// Oddiy matn — «AI: …» / «Mijoz: …» qatorlari kulrang qutida (Telefon Qongiroq transkripti kabi)
+		const matn = (d.tahlil_transkript || "").split("\n").map((l) => l.trim()).filter(Boolean).join("\n");
 		const $gaplar = $card.find(".aiq-tahlil-gaplar");
-		(d.tahlil_transkript || "").split("\n").filter(Boolean).forEach((line) => {
-			const i = line.indexOf(":");
-			const $row = $("<div class='aiq-kv'></div>");
-			$("<span></span>").text(i > 0 ? line.slice(0, i) : "").appendTo($row);
-			$("<b></b>").css("font-weight", "normal").text(i > 0 ? line.slice(i + 1).trim() : line).appendTo($row);
-			$gaplar.append($row);
-		});
+		matn ? $gaplar.text(matn) : $gaplar.prev().addBack().remove();
+		const farq = aiq_manzil_farq(d);
+		if (farq) {
+			$card.find(".aiq-tahlil-manzil").addClass("aiq-wait small").css({ display: "block", marginTop: "6px" })
+				.text(__("⚠️ Tahlilda manzil boshqacha eshitildi: {0}. Menejer tekshirsin.", [farq]));
+		}
 	}
 
 	log_text(j) {

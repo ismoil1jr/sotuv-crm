@@ -1,6 +1,13 @@
 frappe.ui.form.on("AI Qongiroq", {
 	refresh(frm) {
 		sotuv_pleyer_chiz(frm);
+		// Ortiqchasi yashiriladi: pleyer, xulosa va transkript yuqoridagi blokda ko'rsatiladi
+		const tahlil = !!frm.doc.tahlil_transkript;
+		frm.toggle_display("yozuv", !frm.doc.yozuv);
+		frm.toggle_display("tahlil_transkript", false);
+		frm.toggle_display("tahlil_xulosa", false);
+		frm.toggle_display("tahlil_model", false);
+		frm.toggle_display("transkript", !tahlil && !!frm.doc.transkript);
 		const admin = frappe.user.has_role("System Manager") || frappe.user.has_role("Marketplace Manager");
 		if (frm.is_new() || !admin || !frm.doc.yozuv) return;
 		frm.add_custom_button(__("Gemini tahlilini qayta ishga tushirish"), () => {
@@ -17,54 +24,33 @@ frappe.ui.form.on("AI Qongiroq", {
 	},
 });
 
-// Yozuv pleyeri + xulosa + «kim nima dedi» — faqat textContent / DOM orqali (innerHTML yo‘q).
+// Yozuv — Telegram'dagi ovozli xabar kabi (mp.voice_note, public/js/voice_note.js); qisqa xulosa;
+// transkript — oddiy «AI: …» / «Mijoz: …» qatorlari kulrang qutida (Telefon Qongiroq transkripti kabi).
+// Ma'lumot faqat textContent orqali qo'yiladi (mp.voice_note URL'ni o'zi escape qiladi).
 function sotuv_pleyer_chiz(frm) {
 	const f = frm.fields_dict.yozuv_pleyer;
 	if (!f) return;
-	const root = document.createElement("div");
-	root.className = "ai-qongiroq-pleyer";
-	const el = (tag, cls, text) => {
-		const n = document.createElement(tag);
-		if (cls) n.className = cls;
-		if (text !== undefined) n.textContent = text;
-		return n;
-	};
+	const $root = $('<div class="ai-qongiroq-pleyer"></div>');
 	if (frm.doc.yozuv && !frm.is_new()) {
-		const audio = el("audio");
-		audio.controls = true;
-		audio.preload = "none";
-		audio.style.width = "100%";
-		audio.src = frm.doc.yozuv;
-		root.appendChild(audio);
+		$root.append(mp.voice_note(frm.doc.yozuv, { date: frm.doc.boshlandi ? frappe.datetime.str_to_user(frm.doc.boshlandi) : "" }));
+		$('<div class="text-muted small"></div>').text(__("Chap quloq — mijoz, o‘ng quloq — AI")).appendTo($root);
 	} else {
-		root.appendChild(el("div", "text-muted", __("Ovoz yozuvi yo‘q")));
+		$('<div class="text-muted"></div>').text(__("Ovoz yozuvi yo‘q")).appendTo($root);
 	}
+	const sarlavha = (t) => $('<div class="text-muted small" style="margin-top:12px;margin-bottom:4px"></div>').text(t);
+	const quti = (t) => $('<div class="like-disabled-input" style="white-space:pre-wrap;height:auto;min-height:0;max-height:none;line-height:1.5;padding:8px 10px"></div>').text(t);
 	if (frm.doc.tahlil_xulosa) {
-		const box = el("div", "", "");
-		box.style.cssText = "margin-top:10px;padding:8px 12px;border-left:3px solid var(--primary);background:var(--control-bg)";
-		const h = el("div", "text-muted small", __("Qisqa xulosa"));
-		box.append(h, el("div", "", frm.doc.tahlil_xulosa));
-		root.appendChild(box);
+		$root.append(sarlavha(__("Qisqa xulosa")), quti(frm.doc.tahlil_xulosa));
 	}
-	if (frm.doc.tahlil_transkript) {
-		const wrap = el("div", "");
-		wrap.style.marginTop = "10px";
-		wrap.appendChild(el("div", "text-muted small", __("Suhbat")));
-		frm.doc.tahlil_transkript.split("\n").forEach((line) => {
-			if (!line.trim()) return;
-			const m = line.match(/^\s*(AI|Mijoz)\s*:\s*(.*)$/);
-			const kim = m ? m[1] : "";
-			const row = el("div", "");
-			row.style.cssText = "margin:4px 0;padding:6px 10px;border-radius:8px;max-width:85%;" +
-				(kim === "AI" ? "background:#e8f0fe;margin-right:auto" : kim === "Mijoz" ? "background:#e6f4ea;margin-left:auto" : "background:var(--control-bg)");
-			if (kim) {
-				const b = el("b", "", kim + ": ");
-				row.appendChild(b);
-			}
-			row.appendChild(document.createTextNode(m ? m[2] : line));
-			wrap.appendChild(row);
-		});
-		root.appendChild(wrap);
+	const norm = (x) => String(x || "").toLowerCase().replace(/[‘’ʻʼ`´']/g, "'").replace(/[^\p{L}\p{N}']+/gu, " ").trim();
+	const d = frm.doc;
+	if (d.natija === "Oladi" && d.tahlil_manzil && d.toliq_manzil && norm(d.tahlil_manzil) !== norm(d.toliq_manzil)) {
+		$('<div class="alert alert-warning small" style="margin-top:10px;margin-bottom:0"></div>')
+			.text(__("⚠️ Qo‘ng‘iroqdan keyingi tahlilda manzil boshqacha eshitildi: {0}. Menejer tekshirsin.", [d.tahlil_manzil]))
+			.appendTo($root);
 	}
-	f.$wrapper.empty().append(root);
+	const matn = (d.tahlil_transkript || "").split("\n").map((l) => l.trim()).filter(Boolean).join("\n");
+	if (matn) $root.append(sarlavha(__("Transkript (nutq → matn)")), quti(matn));
+	f.$wrapper.empty().append($root);
+	mp.voice_init(f.$wrapper);
 }
