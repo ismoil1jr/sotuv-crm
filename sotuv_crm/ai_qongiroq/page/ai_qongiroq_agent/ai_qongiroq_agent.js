@@ -234,7 +234,7 @@ class AIQongiroqAgent {
 		if (d.kim === "mijoz") $msgs.find(".aiq-pending[data-final]").first().remove(); // «✍️ …» o'rniga haqiqiy qator
 		let $line = $msgs.find(`[data-i="${d.i}"]`);
 		if (!$line.length) $line = $(this.msg_html(lines[d.i], d.i)).appendTo($msgs);
-		else $line.find(".aiq-msg-text").text(lines[d.i].matn);
+		else $line.toggle(!!aiq_toza(lines[d.i].matn)).find(".aiq-msg-text").text(aiq_toza(lines[d.i].matn));
 		const el = $msgs[0];
 		if (el.scrollHeight - el.scrollTop - el.clientHeight < 160) el.scrollTop = el.scrollHeight;
 	}
@@ -395,9 +395,10 @@ class AIQongiroqAgent {
 
 	msg_html(line, i) {
 		const ai = line.kim === "ai";
-		return `<div class="aiq-msg ${ai ? "ai" : "mijoz"}" data-i="${i}">
+		const matn = aiq_toza(line.matn); // sahna matni («This call has been completed.») ko'rsatilmaydi
+		return `<div class="aiq-msg ${ai ? "ai" : "mijoz"}" data-i="${i}"${matn ? "" : ' style="display:none"'}>
 			<div class="aiq-msg-who">${ai ? "🤖 AI" : "👤 " + __("Mijoz")}</div>
-			<div class="aiq-msg-text">${aiq_esc(line.matn)}</div>
+			<div class="aiq-msg-text">${aiq_esc(matn)}</div>
 		</div>`;
 	}
 
@@ -742,10 +743,10 @@ class AIQongiroqAgent {
 					options: ["Aniq (o‘zbekcha — Gemini Flash yozib beradi)", "Tez (Gemini Live o‘zi eshitadi)"].join("\n"),
 					default: (s.gemini_eshitish || "").startsWith("Tez") ? "Tez (Gemini Live o‘zi eshitadi)" : "Aniq (o‘zbekcha — Gemini Flash yozib beradi)",
 					description: __("Aniq: gapni Gemini Flash yozadi — o‘zbekchani to‘g‘ri tushunadi, javob ~1–2 soniya sekinroq. Tez: Gemini Live o‘zi eshitadi, o‘zbekchani buzib eshitishi mumkin.") },
-				{ fieldname: "gemini_stt_model", fieldtype: "Data", label: __("Gemini eshitish modeli"), default: s.gemini_stt_model || "gemini-3.1-flash-lite",
-					description: __("«Aniq» rejimda gapni yozadigan model (oqimli eshitish ishlamay qolsa shu ishlatiladi)") },
+				{ fieldname: "gemini_stt_model", fieldtype: "Data", label: __("Gemini eshitish modeli"), default: s.gemini_stt_model || "gemini-3.6-flash",
+					description: __("«Aniq» rejimda mijozning har bir gapini yozib, Live’ga yuboradigan model (o‘lchov bo‘yicha eng aniq: gemini-3.6-flash)") },
 				{ fieldname: "gemini_oqim_model", fieldtype: "Data", label: __("Oqimli eshitish modeli"), default: s.gemini_oqim_model || "",
-					description: __("Bo‘sh = gemini-3.5-transcribe-live (mikrofonni jonli yozadi). «off» = o‘chirish") },
+					description: __("Bo‘sh = gemini-3.5-transcribe-live: ekranda jonli matn va zaxira (Flash 4 s da javob bermasa). «off» = o‘chirish") },
 				{ fieldtype: "Section Break", label: __("2. Twilio — haqiqiy telefon qo‘ng‘irog‘i uchun"),
 					description: __("Kerak: Upgrade qilingan Twilio akkaunt. Account SID va Auth Token’ni kiriting — SIP trunk, login-parol, O‘zbekistonga ruxsat va raqamni «⚡ Twilio’ni avtomatik sozlash» o‘zi qiladi.") },
 				{ fieldname: "twilio_account_sid", fieldtype: "Data", label: __("Twilio Account SID"), default: s.twilio_account_sid,
@@ -1006,11 +1007,13 @@ const aiq_b64 = (buffer) => {
 };
 
 // «Aniq eshitish»: mikrofon gapi brauzerda kesiladi (energiya bo'yicha VAD, moslashuvchan shovqin darajasi) va Gemini
-// Flash'ga yoziladi. Parametrlar: ~150 ms gap boshlanishi, ~700 ms jimlikdan keyin tugash, <300 ms tashlanadi, ≤15 s;
-// AI gapirayotganda (karnay oqishi) boshlanish uchun ancha kuchli daraja kerak — tasdiqlansa AI ovozi darhol to'xtatiladi.
+// Flash'ga yoziladi. Parametrlar: ~150 ms gap boshlanishi, ~700 ms jimlikdan keyin tugash, <300 ms tashlanadi, ≤15 s.
+// AI gapirayotganda (karnay oqishi bo'lishi mumkin) boshlanish va ovozli kadr uchun ancha kuchli daraja kerak. AI ovozi
+// HECH QACHON to'xtatilmaydi (S7a): AI gapirayotganda boshlangan gap AI ovozi tugashi bilan alohida bo'lak bo'lib chiqadi
+// (play_ms — AI ovozi ustidagi ovozli ms); mijoz davom etsa, qolgani yangi gap bo'ladi.
 const AIQ_VAD = {
-	start_ms: 150, end_ms: 700, min_ms: 300, max_ms: 15000, pre_ms: 300,
-	margin_db: 10, margin_play_db: 22, end_margin_db: 5, abs_min_db: -52, abs_play_db: -32,
+	start_ms: 150, end_ms: 700, min_ms: 300, max_ms: 15000, pre_ms: 300, overlap_ms: 600,
+	margin_db: 10, margin_play_db: 22, end_margin_db: 5, end_play_db: 8, abs_min_db: -52, abs_play_db: -32,
 };
 
 class AiqVad {
@@ -1029,7 +1032,9 @@ class AiqVad {
 		this.speech_ms = 0;
 		this.above = 0;
 		this.quiet = 0;
-		this.barge = false;
+		this.barge = false; // gap AI ovozi ustida boshlangan
+		this.touched = false; // gapning biror qismi AI ovozi ustiga tushgan (aks-sado tekshiruvi uchun)
+		this.play_ms = 0;
 	}
 
 	static db(samples) {
@@ -1038,14 +1043,28 @@ class AiqVad {
 		return 20 * Math.log10(Math.sqrt(sum / (samples.length || 1)) / 32768 || 1e-5);
 	}
 
+	emit() {
+		if (this.speech_ms < this.o.min_ms) return { type: "drop" };
+		const n = this.buf.reduce((a, b) => a + b.length, 0);
+		const all = new Int16Array(n);
+		let at = 0;
+		for (const b of this.buf) {
+			all.set(b, at);
+			at += b.length;
+		}
+		return { type: "utterance", samples: all, ms: this.total_ms, barge: this.barge, touched: this.touched, play_ms: this.play_ms };
+	}
+
 	// samples — Int16Array (~40 ms, 16 kHz); playing — AI ovozi hozir ijro etilyaptimi. Qaytaradi: hodisalar ro'yxati
 	feed(samples, playing) {
 		const o = this.o;
 		const ms = (samples.length / AIQ_PCM_RATE) * 1000;
 		const db = AiqVad.db(samples);
 		if (this.floor === null) this.floor = Math.max(-80, db);
-		const t_start = playing ? Math.max(this.floor + o.margin_play_db, o.abs_play_db) : Math.max(this.floor + o.margin_db, o.abs_min_db);
-		const t_end = Math.max(this.floor + o.end_margin_db, o.abs_min_db - 4);
+		const t_play = Math.max(this.floor + o.margin_play_db, o.abs_play_db);
+		const t_start = playing ? t_play : Math.max(this.floor + o.margin_db, o.abs_min_db);
+		// AI gapirayotganda tugash darajasi ham baland — karnay oqishi gapni cho'zib yubormasin
+		const t_end = playing ? t_play - o.end_play_db : Math.max(this.floor + o.end_margin_db, o.abs_min_db - 4);
 		const out = [];
 		if (!this.speaking) {
 			this.pre.push(samples);
@@ -1057,12 +1076,13 @@ class AiqVad {
 				this.above += ms;
 			} else {
 				this.above = 0;
-				// shovqin darajasi: pasaysa tez, ko'tarilsa sekin ergashadi
-				this.floor = db < this.floor ? this.floor * 0.7 + db * 0.3 : this.floor * 0.98 + db * 0.02;
+				// shovqin darajasi: pasaysa tez, ko'tarilsa sekin ergashadi (AI gapirayotganda yangilanmaydi — oqish)
+				if (!playing) this.floor = db < this.floor ? this.floor * 0.7 + db * 0.3 : this.floor * 0.98 + db * 0.02;
 			}
 			if (this.above >= o.start_ms) {
 				this.speaking = true;
-				this.barge = !!playing;
+				this.barge = this.touched = !!playing;
+				this.play_ms = playing ? this.above : 0;
 				this.buf = this.pre;
 				this.total_ms = this.pre_ms;
 				this.speech_ms = this.above;
@@ -1072,31 +1092,67 @@ class AiqVad {
 			}
 			return out;
 		}
+		if (this.barge && !playing) {
+			if (this.play_ms >= o.overlap_ms) {
+				// AI gapi tugadi: ustma-ust gap alohida bo'lak; mijoz gapirishda davom etsa — shu kadrdan yangi gap
+				out.push(this.emit());
+				this.reset();
+				return out.concat(this.feed(samples, playing));
+			}
+			this.barge = false; // qisqa ustma-ustlik (AI gapi oxiri) — oddiy gap sifatida davom etadi (touched qoladi)
+		}
 		this.buf.push(samples);
 		this.total_ms += ms;
+		if (playing) this.touched = true;
 		if (db > t_end) {
 			this.quiet = 0;
 			this.speech_ms += ms;
+			if (playing && db > t_play) this.play_ms += ms;
 		} else {
 			this.quiet += ms;
 		}
 		if (this.quiet >= o.end_ms || this.total_ms >= o.max_ms) {
-			if (this.speech_ms >= o.min_ms) {
-				const n = this.buf.reduce((a, b) => a + b.length, 0);
-				const all = new Int16Array(n);
-				let at = 0;
-				for (const b of this.buf) {
-					all.set(b, at);
-					at += b.length;
-				}
-				out.push({ type: "utterance", samples: all, ms: this.total_ms, barge: this.barge });
-			} else {
-				out.push({ type: "drop" });
-			}
+			out.push(this.emit());
 			this.reset();
 		}
 		return out;
 	}
+}
+
+// AI gapirayotganda mijoz gapirib qolsa (mazmunli bo'lsa), AI gapini tugatgach aytiladigan gap — Live'ga tizim ko'rsatmasi
+const AIQ_ESHITMADIM = "Hurmatli mijoz, ovozingizni eshitmay qoldim, qayta gapira olasizmi?";
+const AIQ_ESHITMADIM_TIZIM = "[TIZIM] Sen gapirayotganingda mijoz ham gapirdi va sen uni eshitmay qolding. Hozir faqat shu "
+	+ `gapni ayt, boshqa hech narsa qo‘shma: «${AIQ_ESHITMADIM}» (suhbat ruscha bo‘lsa: «Уважаемый клиент, я не расслышал вас, `
+	+ "можете повторить?»; inglizcha bo‘lsa: «Dear customer, I couldn't hear you, could you please repeat?»).";
+const AIQ_BATCH_MS = 4000; // Gemini Flash shu vaqtda javob bermasa — oqimli eshitishning yakuniy matni olinadi
+// Qisqa tasdiq so'zlari (backchannel): AI gapirayotganda aytilsa — e'tiborsiz
+const AIQ_BACKCHANNEL = new Set(["ha", "haa", "xa", "xop", "hop", "mhm", "mm", "mmm", "hm", "aha", "ok", "okay", "okey", "da",
+	"ага", "угу", "да", "ок", "yes", "yeah", "yep", "uhu"]);
+// Sahna/texnik matnlar (S7a: «This call has been completed.», «<no speech>», «{pause}») — server transkript.py bilan bir xil
+const AIQ_SAHNA = /(?:\b(?:this|the)\s+call\s+has\s+(?:been\s+)?(?:completed|terminated|ended|disconnected)\b\.?|<\s*no[\s_-]*speech\s*>|\{\s*pause\s*\}|\[\s*pause\s*\])/gi;
+
+function aiq_toza(text) {
+	const t = String(text || "");
+	if (!t.match(AIQ_SAHNA)) return t;
+	const out = t.replace(AIQ_SAHNA, " ").replace(/[ \t]{2,}/g, " ");
+	return out.trim() ? out.trim() : "";
+}
+
+function aiq_sozlar(text) {
+	return String(text || "").toLowerCase().replace(/[‘’ʻʼ`´']/g, "").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+}
+
+function aiq_backchannel(text) {
+	const w = aiq_sozlar(text);
+	return w.length > 0 && w.every((x) => AIQ_BACKCHANNEL.has(x));
+}
+
+// AI o'z ovozini eshitib qoldimi: matn so'zlarining ≥60% i AI'ning joriy/oxirgi gapida bor
+function aiq_echo(text, ai) {
+	const w = aiq_sozlar(text).filter((x) => x.length >= 3 || /\d/.test(x));
+	if (!w.length) return false;
+	const set = new Set(aiq_sozlar(ai));
+	return w.filter((x) => set.has(x)).length / w.length >= 0.6;
 }
 
 // AI gapi xayrlashuv bilan tugadimi (asbobni chaqirishni unutgan bo'lsa — zaxira). So'roq bilan tugasa — yo'q.
@@ -1146,8 +1202,13 @@ class AIQGemini {
 		this.vad = new AiqVad();
 		this.stt_chain = Promise.resolve(); // gaplar tartib bilan yoziladi va Live'ga shu tartibda boradi
 		this.stream = null; // «Aniq» oqimli eshitish: ikkinchi WebSocket (transkripsiya modeli); None/uzilgan bo'lsa — gapni kesib yozish
-		this.barge_at = 0;
-		this.hold_audio = false; // bo'lish (barge-in) dan keyin eski javobning qolgan ovozi ijro etilmasin
+		this.fins = []; // oqimning yakuniy matnlari {t0, text, used, bubble} — Gemini Flash yiqilsa/kechiksa zaxira
+		this.claimed_until = -1e9; // shu vaqtgacha boshlangan oqim matnlari VAD gapiga tegishli (qayta yuborilmaydi)
+		this.pending = 0; // yozilayotgan (Gemini Flash) gaplar soni
+		this.awaiting = this.gen = false; // Live javobini kutyapmiz / Live javob yaratyapti — bu paytda matn yuborilmaydi
+		this.model_at = 0;
+		this.outbox = []; // AI jim bo'lishini kutayotgan navbatlar: {kind: "mijoz"|"tizim", text}
+		this.missed = false; // AI gapirayotganda mijozning mazmunli gapi bo'ldi — AI gapini tugatgach «eshitmay qoldim»
 		this.ai_turns = 0; // tugagan AI navbatlari (birinchisi — salom, xayrlashuv emas)
 		this.ai_buf = this.ai_prev = ""; // AI'ning joriy/oxirgi gapi — yozishga kontekst (oxirgi savol)
 		const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -1215,6 +1276,9 @@ class AIQGemini {
 	}
 
 	send_text(text) {
+		// clientContent Live'ning joriy javobini bo'ladi — «Aniq» rejimda faqat when_quiet orqali (AI jim bo'lganda) yuboriladi
+		this.awaiting = true;
+		this.model_at = performance.now();
 		this.send({ clientContent: { turns: [{ role: "user", parts: [{ text }] }], turnComplete: true } });
 	}
 
@@ -1224,10 +1288,67 @@ class AIQGemini {
 		return this.sources.size > 0 || this.play_at > this.ctx.currentTime;
 	}
 
+	// VAD uchun: ovoz tugagandan keyin ham 250 ms (karnay/xona aks-sadosi)
+	playing_vad() {
+		return this.sources.size > 0 || this.ctx.currentTime < this.play_at + 0.25;
+	}
+
+	// AI gapiryapti yoki javob tayyorlanyapti (15 s javobsiz qolsa — osilib qolmasin)
+	busy() {
+		if ((this.awaiting || this.gen) && performance.now() - this.model_at > 15000) this.awaiting = this.gen = false;
+		return this.playing() || this.awaiting || this.gen;
+	}
+
+	// Mijoz matni / tizim ko'rsatmasi faqat AI gapini tugatgach (ovoz ijrosi tugab, Live javobi yakunlangach) boradi.
+	// Bir nechta mijoz gapi to'plangan bo'lsa — bitta navbat; mijoz yana gapirgan bo'lsa «eshitmay qoldim» kerak emas.
+	when_quiet(kind, text) {
+		this.outbox.push({ kind, text, at: performance.now() });
+		this.pump();
+	}
+
+	// Kutish sababi: AI gapiryapti; mijoz hozir gapiryapti (AI uning ustidan gapirib ketmasin — ko'pi bilan 5 s);
+	// «eshitmay qoldim» uchun — mijozning keyingi gapi yozilyapti (u gapni qayta aytgan bo'lishi mumkin, ko'pi bilan 6 s)
+	wait_reason() {
+		if (this.busy()) return "ai";
+		const age = performance.now() - this.outbox[0].at;
+		if (this.vad.speaking && !this.vad.barge && age < 5000) return "mijoz";
+		const faqat_tizim = this.outbox.every((i) => i.kind === "tizim");
+		if (faqat_tizim && (this.vad.speaking || this.pending > 0) && age < 6000) return "mijoz";
+		return null;
+	}
+
+	pump() {
+		if (this.pump_timer || this.closed || !this.outbox.length) return;
+		if (this.wait_reason()) {
+			this.pump_timer = setTimeout(() => {
+				this.pump_timer = null;
+				this.pump();
+			}, 150);
+			return;
+		}
+		if (!this.outbox.length) return;
+		const mijoz = this.outbox.filter((i) => i.kind === "mijoz").map((i) => i.text);
+		let text = null;
+		if (mijoz.length) {
+			// mijoz gapi bor — «eshitmay qoldim» endi kerak emas, bir nechta gap bitta navbat bo'lib ketadi
+			this.outbox = this.outbox.filter((i) => i.kind !== "mijoz" && i.kind !== "tizim");
+			this.missed = false;
+			text = mijoz.join(" ");
+		} else {
+			const next = this.outbox.shift();
+			if (next.kind !== "tizim") text = next.text;
+			else if (this.missed) text = next.text;
+			this.missed = false;
+		}
+		if (text) this.send_text(text);
+		if (this.outbox.length) this.pump(); // keyingisi AI javobidan keyin
+	}
+
 	// ---------- «Aniq»: oqimli eshitish (gemini-3.5-transcribe-live) ----------
 	// Mikrofon 16 kHz PCM uzluksiz transkripsiya sessiyasiga ketadi: qisman matn (interimInputTranscription) mijoz
-	// pufagida jonli ko'rinadi, yakuniy matn (inputTranscription + generationComplete) Live'ga clientContent bilan boradi.
-	// Sessiya ochilmasa yoki uzilsa — shu qo'ng'iroqning qolgan qismi gapni kesib yozish (gemini_eshit) bilan davom etadi.
+	// pufagida jonli ko'rinadi. S7a: Live'ga boradigan YAKUNIY matnni shu gapning audiosidan Gemini Flash yozadi
+	// (gemini_eshit, client VAD kesgan bo'lak) — oqim modeli «Ulug'bek»ni «Ulg'ay», «Ha, o'ylab ko'raman»ni «Xayr» deb
+	// eshitgan. Oqimning yakuniy matni faqat zaxira: Flash xato bersa yoki 4 s dan kechiksa, yoki VAD gapni sezmay qolsa.
 
 	stream_active() {
 		const st = this.stream;
@@ -1265,7 +1386,6 @@ class AIQGemini {
 		st.timers.forEach((t) => clearTimeout(t));
 		if (st.turn && st.turn.bubble) st.turn.bubble.remove();
 		st.turn = null;
-		this.hold_audio = false;
 		try {
 			st.ws.close(1000);
 		} catch (e) {
@@ -1338,8 +1458,10 @@ class AIQGemini {
 		const t = st.turn;
 		if (is_final) t.final = t.final ? `${t.final} ${text}` : text;
 		else t.interim = text;
-		if (!t.leak && !is_final) {
-			if (!t.bubble) t.bubble = this.agent.pending_bubble(this.name);
+		if (t.bubble && t.bubble.final) return; // pufakda yakuniy (Flash) matn turibdi — qisman matn uni bosmasin
+		// Jonli qisman matn: faqat AI jim paytida va bu gap hali VAD bo'lagi sifatida yozilmagan bo'lsa
+		if (!t.leak && !is_final && !this.playing() && t.t0 > this.claimed_until) {
+			if (!t.bubble) t.bubble = this.live_bubble = this.agent.pending_bubble(this.name);
 			t.bubble.update(text);
 		}
 	}
@@ -1350,76 +1472,162 @@ class AIQGemini {
 		const t = st.turn;
 		st.turn = null;
 		if (!t) return;
-		const done = (matn) => {
-			this.hold_audio = false;
-			clearTimeout(this.hold_timer);
-			if (!matn) return t.bubble && t.bubble.remove();
-			this.cancel_bye();
-			if (!t.bubble) t.bubble = this.agent.pending_bubble(this.name);
-			t.bubble.done(matn);
-			this.gap("mijoz", matn + " ", t.ms);
-			this.send_text(matn);
-			this.flush();
-		};
 		// Qisman matn yakuniydan to'liqroq bo'lsa (yakuniy faqat oxirini bergan) — qisman olinadi
 		let matn = t.final;
 		if (t.interim && matn && t.interim.length > matn.length && t.interim.toLowerCase().endsWith(matn.toLowerCase())) matn = t.interim;
-		if (!matn) matn = "";
-		const barge = this.barge_at > 0 && this.barge_at > t.t0 - 3000; // gap paytida mijoz AI ni bo'lgan (client VAD tasdiqlagan)
-		if (t.leak && !barge) return done(""); // AI o'z ovozini eshitib qolgan — Live'ga yuborilmaydi
-		if (window.console) console.debug(`oqimli eshitish: gap tugagach ${Math.round(performance.now() - (st.end_at || performance.now()))} ms: ${matn}`);
-		done(matn);
+		matn = aiq_toza(matn || "").trim();
+		if (window.console) console.debug(`oqimli eshitish (zaxira): gap tugagach ${Math.round(performance.now() - (st.end_at || performance.now()))} ms: ${matn}`);
+		const drop = () => t.bubble && !t.bubble.taken && t.bubble.remove();
+		// AI ovozi ustida boshlangan (oqish bo'lishi mumkin) yoki bo'sh — zaxira sifatida ham ishlatilmaydi
+		if (!matn || t.leak) return drop();
+		const e = { t0: t.t0, at: performance.now(), text: matn, used: false, bubble: t.bubble, ms: t.ms };
+		if (t.t0 <= this.claimed_until) return drop(); // shu gapni VAD bo'lagi (Gemini Flash) allaqachon yozgan
+		this.fins.push(e);
+		this.fins = this.fins.filter((x) => performance.now() - x.at < 30000);
+		setTimeout(() => this.orphan(e, 0), 1500);
+	}
+
+	// VAD gapni sezmagan (juda past/qisqa) bo'lsa — oqim matni yagona manba: 1.5 s ichida hech bir VAD bo'lagi uni olmasa yuboriladi
+	orphan(e, n) {
+		if (e.used || this.closed || this.ending) return;
+		if (e.t0 <= this.claimed_until) {
+			e.used = true;
+			return e.bubble && !e.bubble.taken && e.bubble.remove();
+		}
+		if (this.vad.speaking || this.pending > 0) {
+			if (n < 6) setTimeout(() => this.orphan(e, n + 1), 1000);
+			return; // VAD bo'lagi yozilyapti — u shu matnni o'z oynasidan oladi
+		}
+		e.used = true;
+		if (window.console) console.debug("oqimli eshitish: VAD sezmagan gap yuborildi:", e.text);
+		this.deliver(e.text, e.bubble, e.ms);
 	}
 
 	vad_feed(buffer) {
 		if (this.closed || this.ending) return;
-		for (const ev of this.vad.feed(new Int16Array(buffer), this.playing())) {
+		const playing = this.playing_vad();
+		for (const ev of this.vad.feed(new Int16Array(buffer), playing)) {
 			if (ev.type === "start") {
-				this.cancel_bye();
-				this.speech_t = performance.now() - (this.t0 || performance.now());
-				if (ev.barge) {
-					this.stop_playback(); // mijoz AI gapini bo'ldi — navbat ham, ijro ham darhol to'xtaydi
-					this.hold_audio = true;
-					this.barge_at = performance.now();
-					clearTimeout(this.hold_timer);
-					this.hold_timer = setTimeout(() => (this.hold_audio = false), 8000); // oqimli rejimda tur matnsiz tugashi mumkin
-				}
-			} else if (ev.type === "utterance" && !this.stream_active()) {
-				this.on_utterance(ev); // oqimli eshitish ishlayotganda gapni transkripsiya sessiyasi yozadi
+				// AI ovozi HECH QACHON to'xtatilmaydi (S7a): AI gapini oxirigacha aytadi, ustma-ust gap keyin ko'riladi
+				if (!ev.barge) this.cancel_bye();
+				this.utt_t0 = performance.now() - AIQ_VAD.pre_ms - AIQ_VAD.start_ms;
+				this.speech_t = this.utt_t0 - (this.t0 || this.utt_t0);
+			} else if (ev.type === "utterance") {
+				this.on_utterance(ev);
 			}
 		}
 	}
 
 	on_utterance(ev) {
+		// AI ovozi ustidagi qisqa tovush (< 0.6 s ovozli) mazmunli bo'la olmaydi — Flash'ga ham yuborilmaydi
+		if (ev.barge && (ev.play_ms || 0) < AIQ_VAD.overlap_ms) return;
+		const now = performance.now();
+		const u = {
+			ts: this.utt_t0 || now - ev.ms, te: now - (ev.barge ? 0 : AIQ_VAD.end_ms), barge: !!ev.barge, touched: !!ev.touched,
+			play_ms: ev.play_ms || 0, ms: Math.max(0, Math.round(this.speech_t || 0)),
+			savol: aiq_toza(this.ai_buf || this.ai_prev || "").slice(-400),
+		};
+		// Oqimning jonli pufagi bo'lsa — o'sha davom etadi (AI ovozi ustidagi gap uchun pufak ko'rsatilmaydi)
+		let bubble = null;
+		if (!u.barge) {
+			const lb = this.live_bubble;
+			bubble = lb && !lb.taken ? lb : this.agent.pending_bubble(this.name);
+			bubble.taken = true;
+			this.live_bubble = null;
+		}
 		const wav = aiq_wav(ev.samples);
-		const bubble = this.agent.pending_bubble(this.name);
-		const savol = (this.ai_buf || this.ai_prev || "").slice(-400);
-		const ms = Math.max(0, Math.round(this.speech_t || 0));
-		this.stt_chain = this.stt_chain.then(() => this.transcribe(wav, savol, bubble, ms)).catch(() => bubble.remove());
+		u.p = this.batch(wav, u.savol); // so'rov darhol ketadi; navbat faqat natijani tartib bilan beradi
+		this.pending += 1;
+		u.release = () => u.release && ((u.release = null), (this.pending -= 1));
+		this.stt_chain = this.stt_chain
+			.then(() => this.resolve(u, bubble))
+			.catch(() => bubble && bubble.remove())
+			.then(() => u.release && u.release());
 	}
 
-	async transcribe(wav, savol, bubble, ms) {
+	// Gemini Flash (gemini_eshit): {ok, matn, xato}. Oqim ishlayotgan bo'lsa 4 s kutiladi, keyin oqim matniga o'tiladi
+	batch(wav, savol) {
 		const t0 = performance.now();
-		let r;
-		try {
-			r = await frappe.xcall(AIQ_API + "gemini_eshit", { name: this.name, audio: aiq_b64(wav), savol });
-		} catch (e) {
-			r = { matn: "", xato: __("Gapni matnga aylantirib bo‘lmadi") };
+		const req = frappe.xcall(AIQ_API + "gemini_eshit", { name: this.name, audio: aiq_b64(wav), savol }).then(
+			(r) => {
+				if (window.console) console.debug(`aniq eshitish: ${Math.round(performance.now() - t0)} ms (server ${r.ms} ms, ${r.model}): ${r.matn}`);
+				return { ok: !r.xato, matn: String(r.matn || "").trim(), xato: r.xato };
+			},
+			() => ({ ok: false, matn: "", xato: __("Gapni matnga aylantirib bo‘lmadi") }));
+		if (!this.stream_active() && !this.fins.length) return req; // zaxira yo'q — Flash javobini kutamiz
+		return Promise.race([req, new Promise((res) => setTimeout(() => res({ ok: false, matn: "", timeout: true }), AIQ_BATCH_MS))]);
+	}
+
+	// Zaxira: shu gap oynasidagi oqim matnlari (kelmagan bo'lsa — 1.2 s gacha kutiladi)
+	async stream_text(u) {
+		const pick = () => this.fins.filter((e) => !e.used && e.t0 >= u.ts - 1000 && e.t0 <= u.te + 1000);
+		let got = pick();
+		for (let i = 0; !got.length && i < 8 && !this.closed; i++) {
+			await new Promise((r) => setTimeout(r, 150));
+			got = pick();
 		}
-		if (this.closed) return bubble.remove();
-		if (r.xato && performance.now() - (this.err_at || -1e5) > 10000) {
-			this.err_at = performance.now();
-			frappe.show_alert({ message: aiq_esc(r.xato), indicator: "red" }, 8);
+		return got.map((e) => e.text).join(" ");
+	}
+
+	// Shu gap oynasidagi oqim matnlari ishlatilgan deb belgilanadi — ular alohida yuborilmaydi
+	claim(u, keep) {
+		for (const e of this.fins) {
+			if (!e.used && e.t0 >= u.ts - 1000 && e.t0 <= u.te + 1000) {
+				e.used = true;
+				if (e.bubble && e.bubble !== keep && !e.bubble.taken) e.bubble.remove();
+			}
 		}
-		const matn = String(r.matn || "").trim();
-		this.hold_audio = false;
-		if (!matn) return bubble.remove(); // shovqin yoki xato — Live'ga hech narsa yuborilmaydi
+		this.claimed_until = Math.max(this.claimed_until, u.te + 300);
+		const st = this.stream;
+		if (st && st.turn && st.turn.t0 <= this.claimed_until && st.turn.bubble && st.turn.bubble !== keep && !st.turn.bubble.taken) {
+			st.turn.bubble.remove();
+			st.turn.bubble = null;
+		}
+	}
+
+	async resolve(u, bubble) {
+		const r = await u.p;
+		let matn = r.ok ? r.matn : "";
+		if (!r.ok) {
+			matn = await this.stream_text(u);
+			if (window.console) console.debug(`aniq eshitish: Flash ${r.timeout ? "4 s dan kechikdi" : "xato"} — oqim matni: ${matn}`);
+			if (!matn && r.xato && performance.now() - (this.err_at || -1e5) > 10000) {
+				this.err_at = performance.now();
+				frappe.show_alert({ message: aiq_esc(r.xato), indicator: "red" }, 8);
+			}
+		}
+		this.claim(u, bubble);
+		u.release(); // bu gap endi «yozilayotgan» emas (pump/orphan shunga qaraydi)
+		if (this.closed) return bubble && bubble.remove();
+		matn = aiq_toza(matn).trim();
+		const ai = `${this.ai_buf} ${this.ai_prev}`;
+		if (u.barge) return this.overlap(u, matn, ai);
+		// AI ovozi ustiga tushgan gap AI'ning o'z so'zlari bo'lsa — karnay oqishi, Live'ga yuborilmaydi
+		if (!matn || (u.touched && aiq_echo(matn, ai))) return bubble && bubble.remove();
+		this.deliver(matn, bubble, u.ms);
+	}
+
+	// AI gapirayotganda boshlangan gap: AI to'xtatilmaydi va gap Live'ga yuborilmaydi. Mazmunli bo'lsa (AI ovozi ustida
+	// ≥ 0.6 s ovoz, matn bor, faqat «ha/xo'p/mhm…» emas va AI'ning o'z so'zlari emas) — AI gapini tugatgach
+	// «Hurmatli mijoz, ovozingizni eshitmay qoldim, qayta gapira olasizmi?» deydi. Aks holda e'tiborsiz.
+	overlap(u, matn, ai) {
+		const mazmunli = u.play_ms >= AIQ_VAD.overlap_ms && !!matn && !aiq_backchannel(matn) && !aiq_echo(matn, ai);
+		if (window.console) console.debug(`ustma-ust gap (${Math.round(u.play_ms)} ms): «${matn}» — ${mazmunli ? "eshitmay qoldim" : "e'tiborsiz"}`);
+		if (!mazmunli || this.missed) return;
+		this.missed = true;
+		this.gap("mijoz", matn + " ", u.ms); // menejer ko'rsin: mijoz AI gapirayotganda nima degan
+		this.when_quiet("tizim", AIQ_ESHITMADIM_TIZIM);
+	}
+
+	deliver(matn, bubble, ms) {
+		this.missed = false; // mijoz yana gapirdi — «eshitmay qoldim» kerak emas
 		this.cancel_bye();
+		if (!bubble) bubble = this.agent.pending_bubble(this.name);
+		bubble.final = bubble.taken = true;
 		bubble.done(matn); // haqiqiy qator serverdan kelgach (realtime) o'zi o'chadi
 		this.gap("mijoz", matn + " ", ms);
-		this.send_text(matn);
 		this.flush();
-		if (window.console) console.debug(`aniq eshitish: ${Math.round(performance.now() - t0)} ms (server ${r.ms} ms, ${r.model})`);
+		this.when_quiet("mijoz", matn);
 	}
 
 	send_audio(buffer) {
@@ -1455,12 +1663,14 @@ class AIQGemini {
 	}
 
 	on_content(sc) {
+		this.model_at = performance.now();
 		if (sc.interrupted) {
-			this.cancel_bye();
-			this.stop_playback(); // mijoz gapni bo'ldi — navbatdagi ovoz tashlanadi
+			// S7a: NO_INTERRUPTION — bo'lmasligi kerak; kelsa ham olingan ovoz oxirigacha ijro etiladi (AI gapini tugatadi)
+			this.gen = this.awaiting = false;
 			this.ai_prev = this.ai_buf || this.ai_prev;
 			this.ai_buf = "";
 		}
+		if (sc.modelTurn) this.gen = true;
 		for (const p of (sc.modelTurn && sc.modelTurn.parts) || []) {
 			const d = p.inlineData;
 			if (d && d.data && /^audio\/pcm/.test(d.mimeType || "audio/pcm")) {
@@ -1475,18 +1685,18 @@ class AIQGemini {
 		}
 		if (sc.inputTranscription && sc.inputTranscription.text) this.cancel_bye(); // «Tez» rejim: mijoz gapira boshladi
 		if (sc.turnComplete) {
+			this.gen = this.awaiting = false;
 			const turn = this.ai_buf;
 			this.ai_prev = this.ai_buf || this.ai_prev;
 			this.ai_buf = "";
 			this.ai_turns += 1;
-			if (this.ai_turns > 1 && aiq_farewell(turn)) this.arm_bye();
+			if (this.ai_turns > 1 && aiq_farewell(aiq_toza(turn))) this.arm_bye();
 			this.commit_usage();
 			if (this.ending) this.end_after_audio();
 		}
 	}
 
 	play(b64, rate) {
-		if (this.hold_audio) return;
 		this.cancel_bye(); // AI yana gapiryapti — xayrlashuv emas edi
 		const ctx = this.ctx;
 		const bin = atob(b64);
@@ -1533,6 +1743,8 @@ class AIQGemini {
 	}
 
 	async on_tool(tc) {
+		this.gen = true;
+		this.model_at = performance.now();
 		const responses = [];
 		this.flush(); // mijozning so'nggi gapi asbobdan oldin yozilsin
 		for (const fc of tc.functionCalls || []) {
@@ -1605,7 +1817,8 @@ class AIQGemini {
 
 	time_up() {
 		if (this.closed || this.ending) return;
-		this.send_text(this.r.vaqt_tugadi);
+		if (this.aniq) this.when_quiet("vaqt", this.r.vaqt_tugadi); // AI gapini bo'lmasin
+		else this.send_text(this.r.vaqt_tugadi);
 		this.timers.push(setTimeout(() => this.stop("Vaqt chegarasi"), 20000));
 	}
 
@@ -1635,7 +1848,7 @@ class AIQGemini {
 	release() {
 		this.timers.forEach((t) => clearTimeout(t) || clearInterval(t));
 		clearTimeout(this.end_check);
-		clearTimeout(this.hold_timer);
+		clearTimeout(this.pump_timer);
 		this.stream_close();
 		this.cancel_bye();
 		window.removeEventListener("pagehide", this.on_hide);
