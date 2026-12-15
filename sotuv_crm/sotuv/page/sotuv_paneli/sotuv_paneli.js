@@ -219,6 +219,7 @@ class SotuvPaneli {
 		this.lead = d;
 		$card.html(this.lead_card(d, items));
 		this.bind_lead_card($card, d);
+		$card.find("[data-ai-confirm]").on("click", (e) => this.confirm_ai(e.currentTarget.dataset.aiConfirm, d, items));
 		if (scroll && window.innerWidth < 900) $card.get(0).scrollIntoView({ behavior: "smooth", block: "start" });
 	}
 
@@ -246,6 +247,71 @@ class SotuvPaneli {
 			</div>`;
 	}
 
+	// AI bilan suhbat: yozuv (ovozli xabar kabi), xulosa, kelishuv va «AI: … / Mijoz: …» suhbat. «Oladi» bo'lsa —
+	// menejer shu yerdan tasdiqlaydi (ai_qongiroq.api.tasdiqlash)
+	ai_call_html(c) {
+		const esc = frappe.utils.escape_html;
+		const norm = (x) => String(x || "").toLowerCase().replace(/[‘’ʻʼ`´']/g, "'").replace(/[^\p{L}\p{N}']+/gu, " ").trim();
+		const sec = cint(c.davomiyligi);
+		const vaqt = [frappe.datetime.str_to_user(c.boshlandi), sec ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}` : ""]
+			.filter(Boolean).join(" · ");
+		const natija = c.natija ? `<span class="indicator-pill ${MP_RESULT_CLS[c.natija] || "gray"}">${esc(__(c.natija))}</span>` : "";
+		const xulosa = c.tahlil_xulosa || c.xulosa;
+		const suhbat = c.tahlil_transkript || c.transkript;
+		const oladi = c.natija === "Oladi";
+		const farq = oladi && c.tahlil_manzil && c.toliq_manzil && norm(c.tahlil_manzil) !== norm(c.toliq_manzil);
+		const deal = oladi
+			? `<div class="small">🛒 ${esc(c.tovar_nomi || __("Tovar ko‘rsatilmagan"))}${c.soni ? ` × ${cint(c.soni)}` : ""}</div>
+				${c.toliq_manzil ? `<div class="small">📍 ${esc(c.toliq_manzil)}</div>` : `<div class="small text-muted">📍 ${__("Manzil yig‘ilmagan")}</div>`}
+				${farq ? `<div class="small mp-sp__warn">⚠️ ${__("Yozuv tahlilida manzil boshqacha eshitildi")}: «${esc(c.tahlil_manzil)}» — ${__("tekshiring")}</div>` : ""}`
+			: "";
+		const action = oladi
+			? (cint(c.tasdiqlandi)
+				? `<span class="indicator-pill green">✅ ${__("Buyurtma tasdiqlangan")}</span>`
+				: `<button class="btn btn-xs btn-primary" data-ai-confirm="${esc(c.name)}">✅ ${__("Buyurtmani tasdiqlash")}</button>`)
+			: "";
+		return `
+			<div class="mp-sp__call mp-sp__aicall">
+				<div class="small"><b>🤖 ${__("AI qo‘ng‘iroq")}</b> ${natija}
+					<span class="text-muted">· ${esc(vaqt)}${cint(c.brauzer) ? ` · ${__("brauzer sinovi")}` : ""}</span>
+					<a class="small" href="/desk/ai-qongiroq/${encodeURIComponent(c.name)}" target="_blank" rel="noopener">${esc(c.name)} ↗</a></div>
+				${c.yozuv ? mp.voice_note(c.yozuv, { who: __("AI suhbati") }) : ""}
+				${xulosa ? `<div class="mp-sp__ai"><div class="mp-sp__ai-sum"><span class="mp-sp__ai-tag">AI</span>${esc(xulosa).replace(/\n/g, "<br>")}</div></div>`
+					: (c.yozuv && c.tahlil_holat !== "Xato" ? `<div class="text-muted small">${__("AI suhbatni tahlil qilmoqda…")}</div>` : "")}
+				${deal}
+				${suhbat ? `<details><summary class="small">${__("Suhbat (AI va mijoz)")}</summary><div class="mp-sp__chat">${esc(suhbat)}</div></details>` : ""}
+				${action}
+			</div>`;
+	}
+
+	confirm_ai(name, d, items) {
+		const c = (d.ai_calls || []).find((x) => x.name === name);
+		if (!c) return;
+		const dlg = new frappe.ui.Dialog({
+			title: __("✅ Buyurtmani tasdiqlash"),
+			fields: [
+				{ fieldname: "tovar", fieldtype: "Select", label: __("Tovar"), default: c.tovar || "",
+					options: [{ value: "", label: __("— tanlanmagan —") }, ...items.map((i) => ({ value: i.name, label: `${i.tid ? i.tid + " · " : ""}${i.item_name}` }))] },
+				{ fieldname: "soni", fieldtype: "Int", label: __("Soni"), default: c.soni || 1 },
+				{ fieldname: "manzil", fieldtype: "Small Text", label: __("Yetkazish manzili"), default: c.toliq_manzil || "", reqd: 1 },
+				{ fieldname: "izoh", fieldtype: "Small Text", label: __("Izoh (ixtiyoriy)") },
+			],
+			primary_action_label: __("Tasdiqlash"),
+			primary_action: async (v) => {
+				dlg.get_primary_btn().prop("disabled", true);
+				try {
+					await frappe.xcall("sotuv_crm.ai_qongiroq.api.tasdiqlash", { name, tovar: v.tovar || null, soni: v.soni, manzil: v.manzil, izoh: v.izoh || null });
+					dlg.hide();
+					frappe.show_alert({ message: __("Buyurtma tasdiqlandi"), indicator: "green" }, 5);
+					this.load(); // ro'yxat va ochiq karta (state.open) qayta yuklanadi
+				} finally {
+					dlg.get_primary_btn().prop("disabled", false);
+				}
+			},
+		});
+		dlg.show();
+	}
+
 	// Murojaat kartasi: kim, qaysi kitob bo'yicha, izohi; kelishuv; natija yozish; qo'ng'iroqlar
 	lead_card(d, items) {
 		const esc = frappe.utils.escape_html;
@@ -261,6 +327,12 @@ class SotuvPaneli {
 					${l.izoh ? `<div class="small">${esc(l.izoh)}</div>` : ""}
 				</div>`).join("")
 			: `<div class="text-muted small">${__("Hali natija yozilmagan")}</div>`;
+		const ai_calls = d.ai_calls || [];
+		// AI suhbatlari natija yozishdan oldin: menejer avval eshitib/o'qiydi, keyin tasdiqlaydi yoki natija yozadi
+		const ai_sec = ai_calls.length
+			? `<div class="mp-sp__sec">🤖 ${__("AI suhbatlari")} <span class="text-muted">${ai_calls.length}</span></div>
+				<div class="mp-sp__calls">${ai_calls.map((c) => this.ai_call_html(c)).join("")}</div>`
+			: "";
 		const calls = d.calls.length
 			? d.calls.map((c) => this.call_html(c)).join("")
 			: `<div class="text-muted small">${__("Bu mijoz bilan hali qo‘ng‘iroq yozuvi yo‘q. Telefondagi ilova yozuvni o‘zi yuboradi.")}</div>`;
@@ -298,6 +370,7 @@ class SotuvPaneli {
 			${d.izoh ? `<div class="mp-sp__pin"><div class="mp-sp__pin-head"><b>💬 ${__("Mijoz izohi")}</b></div><div class="mp-sp__pin-text">${esc(d.izoh)}</div></div>` : ""}
 			${deal}
 
+			${ai_sec}
 			<div class="mp-sp__sec">${__("Natija yozish")}</div>
 			<div class="mp-sp__form">
 				<div class="mp-sp__seg" data-group="kanal">
@@ -478,6 +551,9 @@ class SotuvPaneli {
 			.mp-sp__ai-tag { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 4px; background: var(--blue-100, #dbeafe);
 				color: var(--blue-700, #1d4ed8); font-size: var(--text-xs); font-weight: 600; }
 			.mp-sp__ai summary { cursor: pointer; color: var(--text-muted); font-size: var(--text-xs); }
+			.mp-sp__chat { margin-top: 4px; max-height: 320px; overflow-y: auto; white-space: pre-wrap; padding: 8px 10px;
+				border-radius: var(--border-radius-md); background: var(--control-bg); color: var(--text-color); font-size: var(--text-sm); }
+			.mp-sp__warn { color: var(--text-on-orange, #b45309); }
 			.mp-sp__ai-text { margin-top: 4px; max-height: 260px; overflow-y: auto; white-space: normal; color: var(--text-color); }
 			.mp-sp__log { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 0; border-top: 1px solid var(--border-color); }
 			.mp-sp__log:first-child { border-top: 0; } .mp-sp__log > div { flex-basis: 100%; }

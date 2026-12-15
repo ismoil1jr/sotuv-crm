@@ -33,7 +33,6 @@ function sotuv_pleyer_chiz(frm) {
 	const $root = $('<div class="ai-qongiroq-pleyer"></div>');
 	if (frm.doc.yozuv && !frm.is_new()) {
 		$root.append(mp.voice_note(frm.doc.yozuv, { date: frm.doc.boshlandi ? frappe.datetime.str_to_user(frm.doc.boshlandi) : "" }));
-		$('<div class="text-muted small"></div>').text(__("Chap quloq — mijoz, o‘ng quloq — AI")).appendTo($root);
 	} else {
 		$('<div class="text-muted"></div>').text(__("Ovoz yozuvi yo‘q")).appendTo($root);
 	}

@@ -174,7 +174,8 @@ def tinglash(name, on=1):
 @frappe.whitelist(methods=["POST"])
 def tasdiqlash(name, tovar=None, soni=None, manzil=None, izoh=None):
 	"""Menejer AI yig'gan buyurtmani tasdiqlaydi (variant A): murojaat «Buyurtma berdi» + Menejer Xulosasi.
-	Sinov qo'ng'irog'ida (simulyatsiya, brauzer) faqat qo'ng'iroq hujjati belgilanadi."""
+	Matnli simulyatsiyada faqat qo'ng'iroq hujjati belgilanadi. Brauzer sinovi — odam haqiqiy murojaat bo'yicha
+	gaplashgan: natijasi murojaatga o'zi yozilmaydi, lekin menejer tasdiqlasa yoziladi (2026-12-15)."""
 	_check()
 	doc = frappe.get_doc(DT, name)
 	doc.check_permission("write")
@@ -195,7 +196,7 @@ def tasdiqlash(name, tovar=None, soni=None, manzil=None, izoh=None):
 	values = {"tovar": doc.tovar, "tovar_nomi": doc.tovar_nomi, "soni": doc.soni or 1, "toliq_manzil": doc.toliq_manzil,
 	          "tasdiqlandi": 1, "tasdiqlagan": frappe.session.user, "tasdiq_vaqti": now_datetime()}
 	frappe.db.set_value(DT, name, values, update_modified=True)
-	sinov = cint(doc.simulyatsiya) or cint(doc.brauzer)
+	sinov = cint(doc.simulyatsiya)
 	if not sinov and doc.murojaat:
 		_murojaat_buyurtma(doc, izoh)
 	ishchi.list_update(name)

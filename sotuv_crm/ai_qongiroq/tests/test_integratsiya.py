@@ -109,12 +109,24 @@ class TestMurojaatgaYoz(Base):
 		with self.assertRaises(frappe.ValidationError):
 			api.tasdiqlash(doc.name)  # ikkinchi marta — yo'q
 
-	def test_test_calls_never_touch_lead(self):
+	def test_simulation_never_touches_lead(self):
 		lead = self.lead()
-		for flag in ("simulyatsiya", "brauzer"):
-			doc = self.call(lead, **{flag: 1})
-			api.tasdiqlash(doc.name)
+		doc = self.call(lead, simulyatsiya=1)
+		api.tasdiqlash(doc.name)
 		self.assertEqual(frappe.db.get_value("Murojaat", lead, "holat"), "Yangi")
+
+	def test_browser_call_confirmed_by_manager_marks_lead(self):
+		# brauzer sinovi natijasi murojaatga o'zi yozilmaydi, menejer Sotuv panelidan tasdiqlasa — yoziladi
+		lead = self.lead()
+		doc = self.call(lead, brauzer=1)
+		api.tasdiqlash(doc.name)
+		self.assertEqual(frappe.db.get_value("Murojaat", lead, "holat"), "Buyurtma berdi")
+
+	def test_lead_card_lists_ai_calls(self):
+		lead = self.lead()
+		doc = self.call(lead, tahlil_xulosa="Mijoz 2 dona oladi, manzil tasdiqlandi.")
+		row, = [c for c in m.get_lead(lead)["ai_calls"] if c.name == doc.name]
+		self.assertEqual((row.natija, row.tahlil_xulosa, row.tasdiqlandi), ("Oladi", "Mijoz 2 dona oladi, manzil tasdiqlandi.", 0))
 
 	def test_no_answer_result_is_not_confirmable(self):
 		doc = self.call(self.lead(), natija="Olmaydi")

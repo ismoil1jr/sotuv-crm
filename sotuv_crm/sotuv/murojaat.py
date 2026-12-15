@@ -618,6 +618,15 @@ def get_lead(name: str):
 		fields=["name", "creation", "buyurtma", "murojaat", "kanal", "natija", "izoh", "keyingi_qongiroq", "menejer"],
 		order_by="creation desc", limit_page_length=100,
 	)
+	# AI bilan suhbatlar: menejer yozuvni eshitib, xulosa va suhbatni o'qib, «Oladi»ni shu yerdan tasdiqlaydi
+	ai_calls = frappe.get_all(
+		"AI Qongiroq",
+		or_filters=[["murojaat", "=", doc.name]] + ([["normal_telefon", "=", doc.normal_telefon]] if doc.normal_telefon else []),
+		fields=["name", "boshlandi", "davomiyligi", "holat", "natija", "brauzer", "simulyatsiya", "yozuv", "xulosa",
+		        "tahlil_holat", "tahlil_xulosa", "tahlil_transkript", "transkript", "tovar", "tovar_nomi", "soni",
+		        "toliq_manzil", "tahlil_manzil", "tasdiqlandi"],
+		order_by="boshlandi desc", limit_page_length=20,
+	)
 	users = {u for u in [c.menejer for c in calls] + [lg.menejer for lg in logs] if u}
 	names = {u: frappe.utils.get_fullname(u) for u in users}
 	for c in calls:
@@ -628,7 +637,7 @@ def get_lead(name: str):
 		"name": doc.name, "mijoz_ismi": doc.mijoz_ismi, "telefon": doc.telefon, "izoh": doc.izoh, "shahar": doc.shahar, "manba": doc.manba,
 		"kampaniya": doc.kampaniya, "forma": doc.forma, "holat": doc.holat, "created": str(doc.creation),
 		"keyingi_qongiroq": str(doc.keyingi_qongiroq or ""), "tovar": doc.tovar, "tovar_nomi": doc.tovar_nomi, "item": item,
-		"calls": calls, "logs": logs, "buyurtma": doc.buyurtma,
+		"calls": calls, "ai_calls": ai_calls, "logs": logs, "buyurtma": doc.buyurtma,
 		# «Oladi» bosilsa — kelishuv shu murojaatga yoziladi (save_lead_result: tovar, soni, manzil, izoh)
 		"soni": cint(doc.soni) or None, "manzil": doc.manzil or "",
 		"deal_address": doc.manzil or doc.shahar or "",

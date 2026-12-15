@@ -67,13 +67,19 @@ mp._vn_load = async function (el) {
 		const decoded = await ctx.decodeAudioData(buf.slice(0));
 		ctx.close();
 		st.duration = decoded.duration;
+		// AI qo'ng'iroq yozuvi stereo (chap — mijoz, o'ng — AI; tahlil kim gapirganini shundan ajratadi): tinglashda
+		// ikkala kanal bitta joydan eshitilsin (mp._vn_toggle), to'lqin ham ikkala kanaldan
+		st.stereo = decoded.numberOfChannels > 1;
 		$(el).find("[data-vn-time]").text(mp._vn_fmt(st.duration));
-		const data = decoded.getChannelData(0);
-		const step = Math.floor(data.length / MP_VN_BARS) || 1;
+		const chans = Array.from({ length: decoded.numberOfChannels }, (_, c) => decoded.getChannelData(c));
+		const len = chans[0].length;
+		const step = Math.floor(len / MP_VN_BARS) || 1;
 		const peaks = [];
 		for (let i = 0; i < MP_VN_BARS; i++) {
 			let max = 0;
-			for (let j = i * step; j < (i + 1) * step && j < data.length; j += 8) max = Math.max(max, Math.abs(data[j]));
+			for (const data of chans) {
+				for (let j = i * step; j < (i + 1) * step && j < len; j += 8) max = Math.max(max, Math.abs(data[j]));
+			}
 			peaks.push(max);
 		}
 		mp._vn_draw(el, peaks);
@@ -113,11 +119,32 @@ mp._vn_toggle = function (el) {
 	if (!st || !st.audio) return;
 	if (st.audio.paused) {
 		document.querySelectorAll(".mp-vn.is-playing").forEach((other) => other !== el && mp._vn_stop(other, false));
+		if (st.stereo) mp._vn_mono(st);
 		st.audio.play();
 		el.classList.add("is-playing");
 		$(el).find(".mp-vn__btn").html(MP_VN_PAUSE);
 	} else {
 		mp._vn_stop(el, false);
+	}
+};
+
+// Stereo yozuvni monoga: ikkala kanal (L+R)/2 bo'lib ikkala quloqqa; bitta kanal gapirganda -6 dB bo'lgani uchun
+// kuchaytiriladi (yozuvlar cho'qqisi ~0.3–0.7, ikkalasi baravar gapirganda ham kesilmaydi)
+mp._vn_mono = function (st) {
+	try {
+		if (!st.graph) {
+			const ctx = new (window.AudioContext || window.webkitAudioContext)();
+			const gain = ctx.createGain();
+			gain.channelCount = 1;
+			gain.channelCountMode = "explicit";
+			gain.channelInterpretation = "speakers";
+			gain.gain.value = 1.6;
+			ctx.createMediaElementSource(st.audio).connect(gain).connect(ctx.destination);
+			st.graph = ctx;
+		}
+		if (st.graph.state === "suspended") st.graph.resume();
+	} catch (e) {
+		// Web Audio ishlamasa — yozuv odatdagidek (stereo) o'ynaydi
 	}
 };
 
