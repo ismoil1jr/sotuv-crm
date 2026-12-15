@@ -31,7 +31,7 @@ RATE = 16000
 MAX_SECONDS = 20
 MAX_BYTES = MAX_SECONDS * RATE * 2 + 44 + 2048
 TIMEOUT = 8
-LIMIT_N, LIMIT_SEC = 30, 60  # bir qo'ng'iroqda daqiqasiga ko'pi bilan 30 ta so'rov
+LIMIT_N, LIMIT_SEC = 45, 60  # bir qo'ng'iroqda daqiqasiga ko'pi bilan 45 ta so'rov (oldindan yuborilganlar ham)
 TOTAL_MAX = 400
 NOMLAR_MAX = 60
 
@@ -43,6 +43,9 @@ Mijoz aynan nima degan bo'lsa, shuni yoz — tarjima qilma, o'zingdan qo'shma, t
 - Raqamlar raqam bilan («2», «18», «12-uy», «257-uy»).
 - Brend, tovar va kitob nomlarini (inglizcha nomlar ham) to'g'ri imlo bilan yoz.
 - Faqat shovqin, nafas, yo'tal, musiqa yoki tushunib bo'lmaydigan tovush bo'lsa — bo'sh matn («») qaytar.
+- Yozuvda karnaydan kelayotgan AI agent ovozi (do'kon nomidan gapiradi, tovar, narx aytadi, savol beradi) ham bo'lishi
+  mumkin — uni yozma, faqat mijozning o'z gapini yoz. Faqat AI ovozi yoki aks-sado bo'lsa — bo'sh matn («»).
+- Taxmin qilma: aniq eshitilmagan so'zni yozma. «Ha», «yo'q», «mayli» kabi javobni faqat aniq eshitilgan bo'lsa yoz.
 {kontekst}
 Faqat JSON qaytar: {{"matn": "..."}}"""
 
@@ -74,10 +77,10 @@ def thinking(name):
 
 def kontekst(savol, nomlar):
 	out = []
-	if savol:
-		out.append(f"AI agent mijozga oxirgi shuni aytgan edi (mijoz shunga javob beryapti): «{savol}»")
-		if MANZIL_RE.search(savol):
-			out.append(f"Diqqat — {MANZIL_HINT}.")
+	# AI'ning savoli matni BERILMAYDI (2026-12-15, AIQ-00167): «…rasmiylashtiraylikmi?» berilganda Flash karnay aks-sadosi
+	# yoki shovqindan mijoz aytmagan «Yo'q» / «Ha, mayli»ni to'qib yozdi va AI qo'ng'iroqni yopdi. Faqat manzil ishorasi.
+	if savol and MANZIL_RE.search(savol):
+		out.append(f"Diqqat — {MANZIL_HINT}.")
 	if nomlar:
 		out.append("Do'kon katalogidagi tovar nomlari (faqat imlo uchun ishora; mijoz katalogda yo'q tovarni ham "
 		           "so'rashi mumkin). Mijoz aytgan raqam va modelni («18», «s24», «Pro Max») katalogga moslab "

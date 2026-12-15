@@ -463,7 +463,7 @@ class AIQongiroqAgent {
 		const yozuv = `<section class="aiq-card">
 			<div class="aiq-card-title">🎧 ${__("Yozuv")}</div>
 			${d.yozuv ? `${mp.voice_note(d.yozuv, { date: d.boshlandi ? frappe.datetime.str_to_user(d.boshlandi) : "" })}
-				<div class="text-muted small">${__("Chap quloq — mijoz, o‘ng quloq — AI")}${d.yozuv_manba ? " · " + aiq_esc(d.yozuv_manba) : ""}</div>`
+				${d.yozuv_manba ? `<div class="text-muted small">${aiq_esc(d.yozuv_manba)}</div>` : ""}`
 				: `<div class="text-muted small">${AIQ_LIVE.includes(d.holat) ? __("Qo‘ng‘iroq tugagach paydo bo‘ladi") : __("Yozuv yo‘q")}</div>`}
 		</section>`;
 		// Gemini tahlili: qobiq — shu yerda, matnlar fill_tahlil'da textContent bilan (innerHTML'ga ma'lumot qo'yilmaydi)
@@ -1012,8 +1012,14 @@ const aiq_b64 = (buffer) => {
 // HECH QACHON to'xtatilmaydi (S7a): AI gapirayotganda boshlangan gap AI ovozi tugashi bilan alohida bo'lak bo'lib chiqadi
 // (play_ms — AI ovozi ustidagi ovozli ms); mijoz davom etsa, qolgani yangi gap bo'ladi.
 const AIQ_VAD = {
-	start_ms: 150, end_ms: 700, min_ms: 300, max_ms: 15000, pre_ms: 300, overlap_ms: 600,
+	start_ms: 150, end_ms: 550, min_ms: 300, max_ms: 15000, pre_ms: 300, overlap_ms: 600,
 	margin_db: 10, margin_play_db: 22, end_margin_db: 5, end_play_db: 8, abs_min_db: -52, abs_play_db: -32,
+	// spec_ms: shuncha jimlikdan keyin gap Flash'ga oldindan yuboriladi (gap tugashini kutmasdan; mijoz davom etsa — bekor).
+	// end_peak_db: gap o'z cho'qqisidan shuncha dB pastga tushsa — jimlik (2026-12-15, AIQ-00167: ofisdagi fon ovozi
+	// gapni 10+ soniya cho'zib, AI 8–16 s kechikib javob bergan)
+	spec_ms: 250, end_peak_db: 28,
+	// cho'qqisi shundan past «gap» (uzoqdagi ovoz, shitirlash) Flash'ga yuborilmaydi: haqiqiy gap -15…-3 dB
+	min_peak_db: -30,
 };
 
 class AiqVad {
@@ -1035,6 +1041,19 @@ class AiqVad {
 		this.barge = false; // gap AI ovozi ustida boshlangan
 		this.touched = false; // gapning biror qismi AI ovozi ustiga tushgan (aks-sado tekshiruvi uchun)
 		this.play_ms = 0;
+		this.peak = -100; // shu gapning eng baland kadri (dB)
+		this.spec = false; // gap Flash'ga oldindan yuborilgan (shundan beri ovoz bo'lmagan)
+	}
+
+	samples() {
+		const n = this.buf.reduce((a, b) => a + b.length, 0);
+		const all = new Int16Array(n);
+		let at = 0;
+		for (const b of this.buf) {
+			all.set(b, at);
+			at += b.length;
+		}
+		return all;
 	}
 
 	static db(samples) {
@@ -1044,15 +1063,9 @@ class AiqVad {
 	}
 
 	emit() {
-		if (this.speech_ms < this.o.min_ms) return { type: "drop" };
-		const n = this.buf.reduce((a, b) => a + b.length, 0);
-		const all = new Int16Array(n);
-		let at = 0;
-		for (const b of this.buf) {
-			all.set(b, at);
-			at += b.length;
-		}
-		return { type: "utterance", samples: all, ms: this.total_ms, barge: this.barge, touched: this.touched, play_ms: this.play_ms };
+		if (this.speech_ms < this.o.min_ms || this.peak < this.o.min_peak_db) return { type: "drop" };
+		return { type: "utterance", samples: this.samples(), ms: this.total_ms, barge: this.barge, touched: this.touched,
+			play_ms: this.play_ms, speech_ms: this.speech_ms, spec: this.spec };
 	}
 
 	// samples — Int16Array (~40 ms, 16 kHz); playing — AI ovozi hozir ijro etilyaptimi. Qaytaradi: hodisalar ro'yxati
@@ -1086,6 +1099,7 @@ class AiqVad {
 				this.buf = this.pre;
 				this.total_ms = this.pre_ms;
 				this.speech_ms = this.above;
+				this.peak = db;
 				this.quiet = 0;
 				this.pre = [];
 				out.push({ type: "start", barge: this.barge });
@@ -1104,12 +1118,22 @@ class AiqVad {
 		this.buf.push(samples);
 		this.total_ms += ms;
 		if (playing) this.touched = true;
-		if (db > t_end) {
+		if (db > t_end && db > this.peak - o.end_peak_db) {
 			this.quiet = 0;
 			this.speech_ms += ms;
+			this.peak = Math.max(this.peak, db);
 			if (playing && db > t_play) this.play_ms += ms;
+			if (this.spec) {
+				this.spec = false; // mijoz gapida davom etdi — oldindan yuborilgan bo'lak eskirdi
+				out.push({ type: "spec_cancel" });
+			}
 		} else {
 			this.quiet += ms;
+			if (!this.spec && this.quiet >= o.spec_ms && this.quiet < o.end_ms && this.speech_ms >= o.min_ms
+				&& this.peak >= o.min_peak_db && this.total_ms < o.max_ms) {
+				this.spec = true;
+				out.push({ type: "spec", samples: this.samples() });
+			}
 		}
 		if (this.quiet >= o.end_ms || this.total_ms >= o.max_ms) {
 			out.push(this.emit());
@@ -1124,7 +1148,7 @@ const AIQ_ESHITMADIM = "Hurmatli mijoz, ovozingizni eshitmay qoldim, qayta gapir
 const AIQ_ESHITMADIM_TIZIM = "[TIZIM] Sen gapirayotganingda mijoz ham gapirdi va sen uni eshitmay qolding. Hozir faqat shu "
 	+ `gapni ayt, boshqa hech narsa qo‘shma: «${AIQ_ESHITMADIM}» (suhbat ruscha bo‘lsa: «Уважаемый клиент, я не расслышал вас, `
 	+ "можете повторить?»; inglizcha bo‘lsa: «Dear customer, I couldn't hear you, could you please repeat?»).";
-const AIQ_BATCH_MS = 4000; // Gemini Flash shu vaqtda javob bermasa — oqimli eshitishning yakuniy matni olinadi
+const AIQ_BATCH_MS = 3000; // Gemini Flash shu vaqtda javob bermasa — oqimli eshitishning yakuniy matni olinadi (p90 ~2.5 s)
 // Qisqa tasdiq so'zlari (backchannel): AI gapirayotganda aytilsa — e'tiborsiz
 const AIQ_BACKCHANNEL = new Set(["ha", "haa", "xa", "xop", "hop", "mhm", "mm", "mmm", "hm", "aha", "ok", "okay", "okey", "da",
 	"ага", "угу", "да", "ок", "yes", "yeah", "yep", "uhu"]);
@@ -1512,19 +1536,28 @@ class AIQGemini {
 				if (!ev.barge) this.cancel_bye();
 				this.utt_t0 = performance.now() - AIQ_VAD.pre_ms - AIQ_VAD.start_ms;
 				this.speech_t = this.utt_t0 - (this.t0 || this.utt_t0);
+			} else if (ev.type === "spec") {
+				// gap tugashini kutmasdan Flash'ga — tugasa shu javob olinadi (~0.3 s tezroq)
+				this.spec_p = this.batch(aiq_wav(ev.samples), aiq_toza(this.ai_buf || this.ai_prev || "").slice(-400));
+			} else if (ev.type === "spec_cancel") {
+				this.spec_p = null;
 			} else if (ev.type === "utterance") {
-				this.on_utterance(ev);
+				this.on_utterance(ev, ev.spec ? this.spec_p : null);
+				this.spec_p = null;
+			} else if (ev.type === "drop") {
+				this.spec_p = null;
 			}
 		}
 	}
 
-	on_utterance(ev) {
+	on_utterance(ev, spec_p) {
 		// AI ovozi ustidagi qisqa tovush (< 0.6 s ovozli) mazmunli bo'la olmaydi — Flash'ga ham yuborilmaydi
 		if (ev.barge && (ev.play_ms || 0) < AIQ_VAD.overlap_ms) return;
 		const now = performance.now();
 		const u = {
 			ts: this.utt_t0 || now - ev.ms, te: now - (ev.barge ? 0 : AIQ_VAD.end_ms), barge: !!ev.barge, touched: !!ev.touched,
-			play_ms: ev.play_ms || 0, ms: Math.max(0, Math.round(this.speech_t || 0)),
+			play_ms: ev.play_ms || 0, own_ms: Math.max(0, (ev.speech_ms || 0) - (ev.play_ms || 0)),
+			ms: Math.max(0, Math.round(this.speech_t || 0)),
 			savol: aiq_toza(this.ai_buf || this.ai_prev || "").slice(-400),
 		};
 		// Oqimning jonli pufagi bo'lsa — o'sha davom etadi (AI ovozi ustidagi gap uchun pufak ko'rsatilmaydi)
@@ -1536,7 +1569,7 @@ class AIQGemini {
 			this.live_bubble = null;
 		}
 		const wav = aiq_wav(ev.samples);
-		u.p = this.batch(wav, u.savol); // so'rov darhol ketadi; navbat faqat natijani tartib bilan beradi
+		u.p = spec_p || this.batch(wav, u.savol); // so'rov darhol ketadi; navbat faqat natijani tartib bilan beradi
 		this.pending += 1;
 		u.release = () => u.release && ((u.release = null), (this.pending -= 1));
 		this.stt_chain = this.stt_chain
@@ -1602,8 +1635,10 @@ class AIQGemini {
 		matn = aiq_toza(matn).trim();
 		const ai = `${this.ai_buf} ${this.ai_prev}`;
 		if (u.barge) return this.overlap(u, matn, ai);
-		// AI ovozi ustiga tushgan gap AI'ning o'z so'zlari bo'lsa — karnay oqishi, Live'ga yuborilmaydi
-		if (!matn || (u.touched && aiq_echo(matn, ai))) return bubble && bubble.remove();
+		// AI ovozi ustiga tushgan gap AI'ning o'z so'zlari bo'lsa — karnay oqishi, Live'ga yuborilmaydi. Ovozining
+		// deyarli hammasi AI ovozi ustida bo'lgan 1–2 so'zli «gap» ham (AIQ-00167: aks-sadodan «Yo'q» -> qo'ng'iroq yopildi)
+		const qisqa_aks = u.touched && u.own_ms < 500 && aiq_sozlar(matn).length <= 2;
+		if (!matn || (u.touched && aiq_echo(matn, ai)) || qisqa_aks) return bubble && bubble.remove();
 		this.deliver(matn, bubble, u.ms);
 	}
 
@@ -1611,7 +1646,9 @@ class AIQGemini {
 	// ≥ 0.6 s ovoz, matn bor, faqat «ha/xo'p/mhm…» emas va AI'ning o'z so'zlari emas) — AI gapini tugatgach
 	// «Hurmatli mijoz, ovozingizni eshitmay qoldim, qayta gapira olasizmi?» deydi. Aks holda e'tiborsiz.
 	overlap(u, matn, ai) {
-		const mazmunli = u.play_ms >= AIQ_VAD.overlap_ms && !!matn && !aiq_backchannel(matn) && !aiq_echo(matn, ai);
+		// 1–2 so'z (masalan «Ha, mayli») — ko'pincha aks-sado yoki tasdiq: AI'ni «eshitmay qoldim» deb to'xtatmaydi
+		const mazmunli = u.play_ms >= AIQ_VAD.overlap_ms && !!matn && !aiq_backchannel(matn) && !aiq_echo(matn, ai)
+			&& aiq_sozlar(matn).length >= 3;
 		if (window.console) console.debug(`ustma-ust gap (${Math.round(u.play_ms)} ms): «${matn}» — ${mazmunli ? "eshitmay qoldim" : "e'tiborsiz"}`);
 		if (!mazmunli || this.missed) return;
 		this.missed = true;

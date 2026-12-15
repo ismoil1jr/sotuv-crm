@@ -72,7 +72,7 @@ class TestYoz(UnitTestCase):
 			except Exception as e:
 				return e, fake
 
-	def test_prompt_has_context_vocabulary_and_audio(self):
+	def test_prompt_has_vocabulary_audio_and_no_ai_question(self):
 		(matn, model), fake = self.call([reply("Ha, albatta")])
 		self.assertEqual((matn, model), ("Ha, albatta", eshitish.DEFAULT_MODEL))
 		url, = fake.call_args.args
@@ -81,7 +81,9 @@ class TestYoz(UnitTestCase):
 		self.assertEqual(fake.call_args.kwargs["headers"], {"x-goog-api-key": self.KEY})
 		self.assertEqual(fake.call_args.kwargs["timeout"], eshitish.TIMEOUT)
 		parts = body["contents"][0]["parts"]
-		self.assertIn("Qaysi telefonni xohlaysiz?", parts[0]["text"])  # AI'ning oxirgi savoli
+		# AI'ning savoli BERILMAYDI: berilganda Flash aks-sado/shovqindan mijoz aytmagan «Yo'q»ni to'qidi (AIQ-00167)
+		self.assertNotIn("Qaysi telefonni xohlaysiz?", parts[0]["text"])
+		self.assertIn("AI agent ovozi", parts[0]["text"])
 		self.assertIn("iPhone 18 Pro Max; Samsung S26", parts[0]["text"])  # katalog nomlari
 		self.assertIn("lotin", parts[0]["text"])
 		# 2026-12-14 tajriba: lite model katalogdagi «17 Pro Max»ni ko'rib, mijozning «18 Pro Max»ini 17 deb yozdi
@@ -160,7 +162,7 @@ class TestEndpoint(Base):
 		self.assertEqual(res["matn"], "Ha, albatta")
 		self.assertEqual(res["model"], eshitish.DEFAULT_MODEL)
 		self.assertNotIn(self.KEY, json.dumps(res))
-		self.assertIn("Nechta kerak?", fake.call_args.kwargs["json"]["contents"][0]["parts"][0]["text"])
+		self.assertNotIn("Nechta kerak?", fake.call_args.kwargs["json"]["contents"][0]["parts"][0]["text"])  # AI savoli berilmaydi
 
 	def test_noise_returns_empty(self):
 		res, _f = self.ask(responses=[reply("")])
