@@ -74,10 +74,11 @@ class FrappeStore:
 		frappe.publish_realtime(event, {"name": self.name, **data}, doctype=DT, docname=self.name)
 
 	def listening(self):
-		return bool(frappe.cache.get_value(LISTEN_KEY.format(self.name)))
+		# use_local_cache=False: fon ishi bitta kontekst — aks holda birinchi None butun qo'ng'iroq davomida qaytadi
+		return bool(frappe.cache.get_value(LISTEN_KEY.format(self.name), use_local_cache=False))
 
 	def stop_requested(self):
-		return bool(frappe.cache.get_value(STOP_KEY.format(self.name)))
+		return bool(frappe.cache.get_value(STOP_KEY.format(self.name), use_local_cache=False))
 
 	def now(self):
 		return now_datetime()

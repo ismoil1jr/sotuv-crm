@@ -4,6 +4,7 @@ qoidalar va avtomatik qo'ng'iroq. commit o'chirib qo'yiladi — hamma o'zgarish 
 import base64
 import json
 import os
+import pickle
 from unittest import mock
 
 import frappe
@@ -56,6 +57,22 @@ class Base(UnitTestCase):
 	def settings(self, **values):
 		for k, v in values.items():
 			frappe.db.set_single_value(ishchi.SETTINGS, k, v)
+
+
+class TestFrappeStore(Base):
+	def test_stop_and_listen_flags_are_read_fresh_in_long_job(self):
+		# Fon ishi bitta so'rov konteksti: frappe.cache.get_value birinchi None'ni frappe.local.cache'da saqlab qolardi
+		# va «To‘xtatish» ishchiga hech qachon yetib bormasdi (AIQ-2026-00177)
+		store = ishchi.FrappeStore("AIQ-TEST-STORE")
+		self.addCleanup(frappe.cache.delete_value, ishchi.STOP_KEY.format("AIQ-TEST-STORE"))
+		self.addCleanup(frappe.cache.delete_value, ishchi.LISTEN_KEY.format("AIQ-TEST-STORE"))
+		self.assertFalse(store.stop_requested())
+		self.assertFalse(store.listening())
+		# Boshqa jarayon (veb so'rov) yozgandek — shu jarayonning frappe.local.cache'iga tegmasdan
+		for key in (ishchi.STOP_KEY, ishchi.LISTEN_KEY):
+			frappe.cache.set(frappe.cache.make_key(key.format("AIQ-TEST-STORE")), pickle.dumps(1), ex=60)
+		self.assertTrue(store.stop_requested())
+		self.assertTrue(store.listening())
 
 
 class TestSimulyatsiya(Base):

@@ -213,6 +213,8 @@ class AIQongiroqAgent {
 		this.schedule_list();
 		// Gemini sinovi boshqa joydan to'xtatildi («To'xtatish» boshqa oynada) — mikrofon va aloqa shu yerda yopiladi
 		if (d && d.tugadi && this.gemini && this.gemini.name === d.name) this.gemini.stop(null, null, true);
+		// OpenAI sinovi server tomonda tugadi (AI xayrlashdi, «To‘xtatish», vaqt) — mikrofon va aloqa shu yerda yopiladi
+		if (d && d.tugadi && this.browser && this.browser.name === d.name) this.cleanup_browser();
 		if (!this.is_cur(d)) return;
 		if (d.tugadi) {
 			if (this.listening) this.stop_listen();
@@ -685,9 +687,12 @@ class AIQongiroqAgent {
 		const d = this.cur;
 		if (this.gemini && this.gemini.name === d.name) return this.gemini.stop("Admin to‘xtatdi");
 		const b = this.browser;
-		if (b && b.name === d.name && b.dc && b.dc.readyState === "open") {
-			b.dc.send(JSON.stringify({ type: "session.close" }));
-			b.close_timer = setTimeout(() => this.cleanup_browser(), 15000);
+		if (b && b.name === d.name) {
+			// GPT-Live'da hodisalar kanali ko'pincha ochilmaydi — go'shakni server qo'yadi (sideband), mikrofon esa
+			// har holda bir necha soniyada shu yerda yopiladi (server javob bermasa ham)
+			if (b.dc && b.dc.readyState === "open") b.dc.send(JSON.stringify({ type: "session.close" }));
+			clearTimeout(b.close_timer);
+			b.close_timer = setTimeout(() => this.cleanup_browser(), 6000);
 		}
 		await frappe.xcall(AIQ_API + "toxtatish", { name: d.name });
 		frappe.show_alert({ message: __("To‘xtatilmoqda…"), indicator: "orange" });

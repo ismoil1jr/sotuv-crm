@@ -193,6 +193,45 @@ class TestTugatish(Base):
 		self.assertEqual(self.store.fields["tugash_sababi"], "Admin to‘xtatdi")
 
 
+	def ai(self, matn, at_ms, eid):
+		self.ev("session.output_transcript.delta", event_id=eid, delta=matn, start_ms=at_ms, end_ms=at_ms + 400)
+
+	def test_ai_goodbye_without_end_tool_hangs_up_when_quiet(self):
+		# Model «Xayr!» deb qongiroqni_tugatish'ni chaqirmasa ham (AIQ-2026-00177) — jimlikdan keyin uziladi
+		self.ev("transport.answered", event_id="a1")
+		self.ai("Rahmat, buyurtmangiz qabul qilindi.", 1000, "t1")
+		self.ev("session.input_transcript.delta", event_id="t2", delta="Bo'pti, xop", start_ms=3000, end_ms=3600)
+		self.ai("Xayr!", 4000, "t3")
+		self.ev("session.output_audio.delta", delta=audio(400), start_ms=4000, end_ms=4400)
+		self.tick(3)
+		self.assertEqual(self.conn.hangups, 0)  # mijoz yana gapirishi mumkin — biroz kutiladi
+		self.tick(1.5)
+		self.assertEqual(self.conn.hangups, 1)
+		self.assertEqual(self.j.sabab, "AI xayrlashdi (avto)")
+
+	def test_customer_speaking_after_goodbye_postpones_hangup(self):
+		self.ai("Salomat bo‘ling!", 1000, "t1")
+		self.tick(3)
+		self.ev("session.input_transcript.delta", event_id="t2", delta="Kechirasiz, yana bitta savol", start_ms=4000, end_ms=5000)
+		self.tick(3)
+		self.assertEqual(self.conn.hangups, 0)
+		self.ai("Albatta, eshitaman.", 7000, "t3")  # AI yana gapirdi — xayrlashuv emas edi
+		self.tick(10)
+		self.assertEqual(self.conn.hangups, 0)
+
+	def test_thanks_or_question_is_not_goodbye(self):
+		self.ai("Rahmat, yozib oldim.", 1000, "t1")
+		self.tick(10)
+		self.ai("Yana savollaringiz bormi? Xayr deysizmi?", 12000, "t2")
+		self.tick(10)
+		self.assertEqual(self.conn.hangups, 0)
+
+	def test_russian_goodbye_hangs_up(self):
+		self.ai("Спасибо за заказ, до свидания!", 1000, "t1")
+		self.tick(4.5)
+		self.assertEqual(self.conn.hangups, 1)
+
+
 class TestOvoz(Base):
 	def test_audio_recorded_and_streamed_only_when_listening(self):
 		self.ev("session.input_audio.append", audio=audio(100))

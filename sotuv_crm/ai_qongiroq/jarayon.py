@@ -10,6 +10,7 @@ Vaqt `clock` (monotonic soniya) bilan o'lchanadi — testda boshqariladi. tick()
 
 import base64
 import json
+import re
 import time
 
 from sotuv_crm.ai_qongiroq.asboblar import QISMLAR
@@ -26,6 +27,13 @@ END_MAX_S = 12.0
 LIMIT_GRACE_S = 20.0  # vaqt tugadi -> xayrlashishga shuncha vaqt
 CLOSE_WAIT_S = 15.0  # go'shak qo'yilgach / xatodan keyin session.closed kutiladi
 LIVE_RATE = 8000
+XAYR_KUT_S = 4.0  # AI xayrlashib (asbobsiz) jim tursa va mijoz gapirmasa — shuncha soniyadan keyin uziladi
+# Faqat aniq xayrlashuv: «rahmat»/«спасибо» suhbat o'rtasida ham ko'p aytiladi, savol bilan tugagan gap — xayr emas
+XAYR = re.compile(
+	r"(\bxayr(li\s+kun)?\b|\b(salomat|sog['‘’`ʻʼ]?)\s?bo['‘’`ʻʼ]?ling\b|\byaxshi\s+(qoling|kun|dam\s+oling)\b|"
+	r"ko['‘’`ʻʼ]?rishguncha|до свидания|всего (доброго|хорошего)|хорошего дня|\bgood\s?bye\b|\bbye\b)",
+	re.IGNORECASE,
+)
 SABAB_MAKS = 140  # tugash_sababi — Data maydon
 # transport.failed kodida shular bo'lsa — sozlama xatosi (aks holda: band, javob yo'q, rad etdi -> «Javob bermadi»)
 XATO_KODLAR = ("auth", "unauthor", "forbidden", "invalid", "credential", "config", "trunk", "tls", "srtp", "codec")
@@ -53,6 +61,7 @@ class Jarayon:
 		self.ending, self.ending_at = False, None  # go'shak qo'yildi yoki qo'ng'iroq yiqildi
 		self.answered_at = self.end_at = self.warned_at = self.last_out = None
 		self.hung = False
+		self.xayr_at = None  # AI xayrlashgan (asbobsiz) payt — mijoz/AI gapi kelsa qayta hisoblanadi
 		self.listen = False
 		self.buf = {"mijoz": [], "ai": []}
 		self.tokens = [0, 0]
@@ -113,6 +122,16 @@ class Jarayon:
 			self.store.publish("ai_qongiroq_gap", {"i": i, "kim": kim, "yangi": yangi, "delta": ev.get("delta"),
 			                                       "matn": self.transkript.lines[i]["matn"], "start_ms": ev.get("start_ms")})
 			self.dirty.add("gaplar")
+			self._xayr(kim, self.transkript.lines[i]["matn"])
+
+	def _xayr(self, kim, matn):
+		"""Zaxira (AIQ-2026-00177): model «Xayr!» deb qongiroqni_tugatish'ni chaqirmasa ham qo'ng'iroq osilib qolmasin."""
+		if kim == "mijoz":
+			if self.xayr_at is not None:
+				self.xayr_at = self.clock()  # mijoz gapiryapti — u tugaguncha kutiladi
+			return
+		t = (matn or "").strip()
+		self.xayr_at = self.clock() if t and not t.rstrip("»”\"' ").endswith("?") and XAYR.search(t[-70:]) else None
 
 	def _on_session_input_audio_append(self, ev):
 		data = base64.b64decode(ev.get("audio") or "")
@@ -216,6 +235,11 @@ class Jarayon:
 			since = now - self.end_at
 			quiet = self.last_out is None or now - self.last_out >= QUIET_S
 			if (since >= END_MIN_S and quiet) or since >= END_MAX_S:
+				self._hangup()
+		if self.xayr_at is not None and self.end_at is None and not self.hung:
+			quiet_from = max(self.xayr_at, self.last_out or self.xayr_at)
+			if now - quiet_from >= XAYR_KUT_S:
+				self.sabab = self.sabab or "AI xayrlashdi (avto)"
 				self._hangup()
 		if self.answered_at is not None and not self.hung and self.maks_soniya:
 			if self.warned_at is None and now - self.answered_at >= self.maks_soniya:
