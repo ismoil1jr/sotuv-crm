@@ -564,6 +564,12 @@ class AIQongiroqAgent {
 			frappe.msgprint(__("Mikrofon faqat xavfsiz manzilda ishlaydi: sahifani <b>http://localhost:8003</b> yoki https orqali oching."));
 			return;
 		}
+		// 2026-12-16: Firefox 162'da OpenAI WebRTC sessiyasi ulanadi-yu, suhbat boshlanmaydi (30 s'da «expired»,
+		// context_injection_incomplete); Chrome'da shu kompyuter va tarmoqda ishlaydi. Telefon qo'ng'irog'iga taalluqli emas.
+		if (!gemini && /Firefox\//.test(navigator.userAgent)) {
+			return frappe.msgprint({ title: __("Chrome kerak"), indicator: "orange", message:
+				__("OpenAI brauzer sinovi Firefox’da ishlamayapti — sahifani <b>Google Chrome</b> yoki Chromium’da oching. «🎙 Gemini bilan sinash» Firefox’da ham ishlaydi. Haqiqiy telefon qo‘ng‘irog‘iga bu ta’sir qilmaydi.") });
+		}
 		if (this.browser || this.gemini) return frappe.msgprint(__("Brauzer sinovi allaqachon ketyapti"));
 		const admin = this.status.admin;
 		const d = new frappe.ui.Dialog({
