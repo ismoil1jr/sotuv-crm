@@ -56,6 +56,9 @@ class _IPv4Adapter(HTTPAdapter):
 
 http = requests.Session()
 http.mount(f"https://{HOST}", _IPv4Adapter())
+# Keep-alive yo'q: 20+ daqiqa jimlikdan keyin eski ulanish (NAT/router uzgan) o'lik bo'ladi va keyingi POST 60 soniya
+# qotadi (AIQ-2026-00180/183/185). Har so'rov yangi ulanishda — TLS ~0.3 soniya, qo'ng'iroq boshida sezilmaydi.
+http.headers["Connection"] = "close"
 
 
 def _headers(api_key):

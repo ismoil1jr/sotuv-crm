@@ -12,6 +12,7 @@ import base64
 import json
 import re
 import time
+from array import array
 
 from sotuv_crm.ai_qongiroq.asboblar import QISMLAR
 from sotuv_crm.ai_qongiroq.transkript import Transkript
@@ -34,6 +35,18 @@ XAYR = re.compile(
 	r"ko['‘’`ʻʼ]?rishguncha|до свидания|всего (доброго|хорошего)|хорошего дня|\bgood\s?bye\b|\bbye\b)",
 	re.IGNORECASE,
 )
+# Mijoz suhbatni tugatmoqchi: «telefonni qo‘y», «mikrofonni o‘chir», «положи трубку» (+ XAYR)
+_A = "['‘’`ʻʼ]?"
+KETDI = re.compile(rf"\b(telefon|trubka|go{_A}shak|mikrofon)\w*\s+(qo{_A}y|o{_A}chir)|\bo{_A}chir(ing)?\s+telefon|положи(те)?\s+трубку",
+                   re.IGNORECASE)
+MIJOZ_XAYR = ("Mijoz suhbatni tugatmoqchi ko‘rinadi. Agar shunday bo‘lsa — sotishni davom ettirma: natijani saqlat, bitta qisqa "
+              "gap bilan xayrlash va qo‘ng‘iroqni tugat.")
+JAVOB_KUT_S = 5.0  # mijoz gapirib bo'ldi, AI shuncha jim tursa — javob berish so'raladi (AIQ-2026-00184/186/187)
+BACKEND_KUT_S = 10.0  # backend (asbob) ishlayotgan bo'lsa — so'ralmaydi
+JAVOB_SO_RA = ("Mijoz gapirdi, lekin sen javob bermading. Hozir suhbat tilida mijozning oxirgi gapiga qisqa javob ber. "
+               "Gap tushunarsiz bo‘lsa — «Kechirasiz, yaxshi eshitilmadi, qaytarib ayta olasizmi?» de. Mijoz xayrlashgan yoki "
+               "«telefonni qo‘y», «bo‘ldi» degan bo‘lsa — natijani saqlat, muloyim xayrlash va qo‘ng‘iroqni tugat.")
+OVOZ_CHEGARA = 50  # PCM16 cho'qqisi shundan past paket — jimlik (OpenAI jim paytda ham nol paketlar yuboradi)
 SABAB_MAKS = 140  # tugash_sababi — Data maydon
 # transport.failed kodida shular bo'lsa — sozlama xatosi (aks holda: band, javob yo'q, rad etdi -> «Javob bermadi»)
 XATO_KODLAR = ("auth", "unauthor", "forbidden", "invalid", "credential", "config", "trunk", "tls", "srtp", "codec")
@@ -41,6 +54,35 @@ MAYDONLAR = (*QISMLAR, "toliq_manzil", "xarita", "manzil_tasdiqlandi", "natija",
              "keyingi_qongiroq", "izoh", "xulosa")
 VAQT_TUGADI = ("Suhbat uchun ajratilgan vaqt tugadi. Mijozga menejerimiz o‘zi bog‘lanishini ayt, natijani saqlat, "
                "muloyim xayrlash va qo‘ng‘iroqni tugat.")
+
+_SHOVQIN = {"session.input_audio.append", "session.output_audio.delta", "session.input_transcript.delta",
+            "session.output_transcript.delta"}
+
+
+def _kes_qiymat(v, n=160):
+	if isinstance(v, dict):
+		return {k: _kes_qiymat(x, n) for k, x in v.items() if k not in ("audio", "delta", "output", "instructions")}
+	if isinstance(v, list):
+		return [_kes_qiymat(x, n) for x in v[:3]]
+	if isinstance(v, str) and len(v) > n:
+		return v[:n] + "…"
+	return v
+
+
+def hodisa_qisqa(ev):
+	"""Tashxis logi uchun hodisaning qisqa JSON ko'rinishi (audio, transkript va matn bo'laklarisiz). None — yozilmaydi."""
+	t = ev.get("type")
+	nested = ev.get("event") or {}
+	if t in _SHOVQIN or str(nested.get("type") or "").endswith(".delta"):
+		return None
+	return json.dumps(_kes_qiymat(ev), ensure_ascii=False)[:800]
+
+
+def _ovozli(data):
+	"""PCM16 paketida eshitiladigan ovoz bormi (nol/juda past paket — jimlik)."""
+	pcm = array("h")
+	pcm.frombytes(data[: len(data) // 2 * 2])
+	return bool(pcm) and max(max(pcm), -min(pcm)) >= OVOZ_CHEGARA
 
 
 def _b64(data):
@@ -61,6 +103,9 @@ class Jarayon:
 		self.ending, self.ending_at = False, None  # go'shak qo'yildi yoki qo'ng'iroq yiqildi
 		self.answered_at = self.end_at = self.warned_at = self.last_out = None
 		self.hung = False
+		self.mijoz_at = self.ai_at = self.backend_at = self.javob_sorandi = None  # jimlik nazorati
+		self.mijoz_xayr = False
+		self.mijoz_dum = ""  # mijozning oxirgi so'zlari (AI bir vaqtda gapirsa gap qatorlarga bo'linib ketadi)
 		self.xayr_at = None  # AI xayrlashgan (asbobsiz) payt — mijoz/AI gapi kelsa qayta hisoblanadi
 		self.listen = False
 		self.buf = {"mijoz": [], "ai": []}
@@ -122,13 +167,27 @@ class Jarayon:
 			self.store.publish("ai_qongiroq_gap", {"i": i, "kim": kim, "yangi": yangi, "delta": ev.get("delta"),
 			                                       "matn": self.transkript.lines[i]["matn"], "start_ms": ev.get("start_ms")})
 			self.dirty.add("gaplar")
+			self._faollik(kim)
+			if kim == "mijoz":
+				self.mijoz_dum = (self.mijoz_dum + (ev.get("delta") or ""))[-160:]
 			self._xayr(kim, self.transkript.lines[i]["matn"])
+
+	def _faollik(self, kim):
+		if kim == "mijoz":
+			self.mijoz_at = self.clock()
+		else:
+			self.ai_at = self.clock()
 
 	def _xayr(self, kim, matn):
 		"""Zaxira (AIQ-2026-00177): model «Xayr!» deb qongiroqni_tugatish'ni chaqirmasa ham qo'ng'iroq osilib qolmasin."""
 		if kim == "mijoz":
 			if self.xayr_at is not None:
 				self.xayr_at = self.clock()  # mijoz gapiryapti — u tugaguncha kutiladi
+			t = self.mijoz_dum or matn or ""
+			if not self.mijoz_xayr and self.end_at is None and not self.ending and (XAYR.search(t) or KETDI.search(t)):
+				self.mijoz_xayr = True
+				self.conn.send({"type": "session.instructions.append", "event_id": "mijoz_xayr", "delegation_id": None,
+				                "content": MIJOZ_XAYR})
 			return
 		t = (matn or "").strip()
 		self.xayr_at = self.clock() if t and not t.rstrip("»”\"' ").endswith("?") and XAYR.search(t[-70:]) else None
@@ -148,13 +207,15 @@ class Jarayon:
 			return
 		start = int(ev.get("start_ms") or 0)
 		self.yozuvchi.add_output(data, start)
-		self.last_out = self.clock()
+		if _ovozli(data):
+			self.last_out = self.clock()
 		if self.listen:
 			self.buf["ai"].append([start, _b64(jonli(data))])
 
 	def _on_response_event(self, ev):
 		nested = ev.get("event") or {}
 		kind = nested.get("type")
+		self.backend_at = self.clock()
 		if kind == "response.output_item.done" and (nested.get("item") or {}).get("type") == "function_call":
 			self._tool(nested["item"])
 		elif kind in ("response.completed", "response.done"):
@@ -241,6 +302,7 @@ class Jarayon:
 			if now - quiet_from >= XAYR_KUT_S:
 				self.sabab = self.sabab or "AI xayrlashdi (avto)"
 				self._hangup()
+		self._jimlik(now)
 		if self.answered_at is not None and not self.hung and self.maks_soniya:
 			if self.warned_at is None and now - self.answered_at >= self.maks_soniya:
 				self.warned_at = now
@@ -253,6 +315,18 @@ class Jarayon:
 			self.done = True  # session.closed kelmadi — kutishni to'xtatamiz
 		if now - self.last_flush >= FLUSH_S:
 			self.flush()
+
+	def _jimlik(self, now):
+		"""Mijoz gapirib bo'lgach model jim qolsa (javob yo'q, backend ishlamayapti) — bir marta javob berish so'raladi."""
+		if (self.mijoz_at is None or self.javob_sorandi == self.mijoz_at or self.answered_at is None
+				or self.end_at is not None or self.xayr_at is not None or self.hung or self.ending):
+			return
+		ai = max(self.ai_at or float("-inf"), self.last_out or float("-inf"))
+		busy = self.backend_at is not None and now - self.backend_at < BACKEND_KUT_S
+		if ai < self.mijoz_at and not busy and now - self.mijoz_at >= JAVOB_KUT_S:
+			self.javob_sorandi = self.mijoz_at
+			self.conn.send({"type": "session.instructions.append", "event_id": f"javob_{int(now * 1000)}",
+			                "delegation_id": None, "content": JAVOB_SO_RA})
 
 	def _hangup(self):
 		if self.hung:

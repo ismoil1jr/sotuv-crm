@@ -18,7 +18,7 @@ from frappe.utils import cint, flt, get_datetime, now_datetime, nowdate
 
 from sotuv_crm.ai_qongiroq import korsatma, openai_live, qoidalar, simulyatsiya, tahlil
 from sotuv_crm.ai_qongiroq.asboblar import Asboblar
-from sotuv_crm.ai_qongiroq.jarayon import Jarayon
+from sotuv_crm.ai_qongiroq.jarayon import Jarayon, hodisa_qisqa
 from sotuv_crm.ai_qongiroq.yozuv import Yozuvchi
 
 DT = "AI Qongiroq"
@@ -212,10 +212,11 @@ def _kuzat(doc, c, ctx, sideband, session_id, brauzer=False):
 	j = Jarayon(store, Aloqa(sideband, c["openai_api_kalit"], session_id, brauzer=brauzer), asboblar,
 	            Yozuvchi(_tmp(name)), korsatma.salom(ctx), maks_soniya=maks)
 	if brauzer:
-		# Brauzerda jiringlash yo'q: ulanish bilan suhbat boshlanadi (salomlashish buyrug'i shu yerdan ketadi)
+		# Brauzerda jiringlash yo'q: ulanish bilan suhbat boshlanadi. Salom buyrug'i shu yerdan ketadi — usiz model
+		# salomni ~5 soniya kech boshlaydi (AIQ-2026-00194)
 		j.on_event({"type": "transport.answered", "event_id": "brauzer_ulandi"})
 	try:
-		_loop(j, sideband, c, session_id, hard_limit=RING_S + maks + 120)
+		_loop(j, sideband, c, session_id, hard_limit=RING_S + maks + 120, log=_hodisa_logi(name))
 	except Exception:
 		frappe.log_error(title=f"AI qo'ng'iroq {name}: kuzatuv xatosi")
 		j._hangup()
@@ -252,7 +253,23 @@ def _run_brauzer(doc, c):
 	_kuzat(doc, c, kontekst(doc, c), sideband, doc.session_id, brauzer=True)
 
 
-def _loop(j, sideband, c, session_id, hard_limit):
+def _hodisa_logi(name):
+	"""Sideband hodisalari (audio/matn bo'laklarisiz) sites/<site>/logs/ai_qongiroq_hodisa.log ga — AI jim qolsa sababini
+	ko'rish uchun (masalan, backend javobi «incomplete» bo'lgani)."""
+	logger = frappe.logger("ai_qongiroq_hodisa", allow_site=True, max_size=5_000_000, file_count=3)
+
+	def log(ev):
+		try:
+			qisqa = hodisa_qisqa(ev)
+			if qisqa:
+				logger.warning(f"{name} {qisqa}")  # info daraja prod logger’da o‘chiq
+		except Exception:  # tashxis logi qo'ng'iroqni hech qachon to'xtatmasin
+			pass
+
+	return log
+
+
+def _loop(j, sideband, c, session_id, hard_limit, log=None):
 	from websockets.exceptions import ConnectionClosed
 
 	start = time.monotonic()
@@ -271,6 +288,8 @@ def _loop(j, sideband, c, session_id, hard_limit):
 				continue
 			continue
 		if event:
+			if log:
+				log(event)
 			j.on_event(event)
 		j.tick()
 		if time.monotonic() - start > hard_limit and not j.hung:

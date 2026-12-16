@@ -235,8 +235,11 @@ class TestTwilioSozlash(Base):
 		self.assertEqual(m.call_args.args[:2], (SID, "tok-1"))
 
 	def test_without_credentials_explains(self):
-		with self.assertRaises(frappe.ValidationError):
+		# Saytda haqiqiy Twilio kalitlari saqlangan bo'lishi mumkin: test hech qachon Twilio'ga bormasin
+		self.settings(twilio_account_sid="")
+		with mock.patch.object(twilio_sozla, "sozla") as m, self.assertRaises(frappe.ValidationError):
 			api.twilio_sozlash(account_sid="", auth_token="")
+		m.assert_not_called()
 
 	def test_needs_number_flag_and_nothing_changed(self):
 		self.settings(sip_host="")

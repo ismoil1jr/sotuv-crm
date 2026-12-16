@@ -8,7 +8,7 @@ import unittest
 from array import array
 
 from sotuv_crm.ai_qongiroq.asboblar import Asboblar
-from sotuv_crm.ai_qongiroq.jarayon import Jarayon
+from sotuv_crm.ai_qongiroq.jarayon import Jarayon, hodisa_qisqa
 from sotuv_crm.ai_qongiroq.yozuv import Yozuvchi
 
 KATALOG = [{"kod": "PB-1", "nom": "Panda Books", "narx": 189000, "holat": "bor"}]
@@ -250,3 +250,138 @@ class TestOvoz(Base):
 
 if __name__ == "__main__":
 	unittest.main()
+
+
+class TestHodisaQisqa(unittest.TestCase):
+	def test_audio_and_transcript_chunks_are_skipped(self):
+		for t in ("session.input_audio.append", "session.output_audio.delta", "session.input_transcript.delta",
+		          "session.output_transcript.delta"):
+			self.assertIsNone(hodisa_qisqa({"type": t, "audio": "AAAA", "delta": "x"}))
+
+	def test_nested_text_deltas_are_skipped(self):
+		self.assertIsNone(hodisa_qisqa({"type": "response.event", "event": {"type": "response.output_text.delta", "delta": "a"}}))
+
+	def test_response_status_and_error_are_kept_short(self):
+		ev = {"type": "response.event", "delegation_id": "del_1", "event": {"type": "response.done", "response": {
+			"status": "incomplete", "incomplete_details": {"reason": "max_output_tokens"}, "output": [{"x": "y" * 5000}]}}}
+		s = hodisa_qisqa(ev)
+		self.assertIn("incomplete", s)
+		self.assertIn("max_output_tokens", s)
+		self.assertIn("del_1", s)
+		self.assertLessEqual(len(s), 800)
+
+
+class TestJimQolish(Base):
+	"""AIQ-2026-00184/186/187: mijoz gapirdi, model esa 30–80 soniya jim turdi — 5 soniyadan keyin javob so'raladi."""
+
+	def mijoz(self, matn, at_ms, eid):
+		self.ev("session.input_transcript.delta", event_id=eid, delta=matn, start_ms=at_ms, end_ms=at_ms + 400)
+
+	def nudges(self):
+		return [e for e in self.conn.sent if e["type"] == "session.instructions.append" and e["event_id"].startswith("javob_")]
+
+	def test_silent_ai_after_customer_speech_is_nudged(self):
+		self.ev("transport.answered", event_id="a1")
+		self.mijoz("Bo‘pti, telefonni qo‘y", 20000, "m1")
+		self.tick(4.5)
+		self.assertEqual(self.nudges(), [])
+		self.tick(1)
+		[n] = self.nudges()
+		self.assertIsNone(n["delegation_id"])
+		self.assertIn("eshitilmadi", n["content"])
+
+	def test_no_nudge_when_ai_answers(self):
+		self.ev("transport.answered", event_id="a1")
+		self.mijoz("Ha", 20000, "m1")
+		self.tick(2)
+		self.ev("session.output_transcript.delta", event_id="o1", delta="Ajoyib", start_ms=22000, end_ms=22400)
+		self.tick(6)
+		self.assertEqual(self.nudges(), [])
+
+	def test_one_nudge_per_customer_turn(self):
+		self.ev("transport.answered", event_id="a1")
+		self.mijoz("Ha", 20000, "m1")
+		self.tick(5.5)
+		self.tick(10)
+		self.assertEqual(len(self.nudges()), 1)
+		self.mijoz("Ertaga", 40000, "m2")
+		self.tick(5.5)
+		self.assertEqual(len(self.nudges()), 2)
+
+	def test_no_nudge_while_backend_is_working(self):
+		self.ev("transport.answered", event_id="a1")
+		self.mijoz("Narxi qancha?", 20000, "m1")
+		self.ev("response.event", event_id="r1", delegation_id="del_1", event={"type": "response.created"})
+		self.tick(5.5)
+		self.assertEqual(self.nudges(), [])
+
+	def test_no_nudge_after_call_is_ending(self):
+		self.ev("transport.answered", event_id="a1")
+		self.function_call("qongiroqni_tugatish", {"sabab": "x"})
+		self.mijoz("Xayr", 20000, "m1")
+		self.tick(5.5)
+		self.assertEqual(self.nudges(), [])
+
+
+class TestMijozXayr(Base):
+	"""AIQ-2026-00184/190: mijoz «Bo‘pti, telefonni qo‘y» desa ham model sotishda davom etdi."""
+
+	def mijoz(self, matn, at_ms, eid):
+		self.ev("session.input_transcript.delta", event_id=eid, delta=matn, start_ms=at_ms, end_ms=at_ms + 400)
+
+	def wrapups(self):
+		return [e for e in self.conn.sent if e.get("event_id") == "mijoz_xayr"]
+
+	def test_customer_hangup_phrase_asks_ai_to_wrap_up_once(self):
+		self.ev("transport.answered", event_id="a1")
+		self.mijoz("Bo‘pti, mikrofonni o‘chir, telefonni qo‘y", 20000, "m1")
+		[w] = self.wrapups()
+		self.assertEqual(w["type"], "session.instructions.append")
+		self.assertIn("tugat", w["content"])
+		self.mijoz(" Xayr", 21000, "m2")
+		self.assertEqual(len(self.wrapups()), 1)
+
+	def test_russian_goodbye_counts(self):
+		self.ev("transport.answered", event_id="a1")
+		self.mijoz("Всё, до свидания", 20000, "m1")
+		self.assertEqual(len(self.wrapups()), 1)
+
+	def test_ordinary_answer_is_not_goodbye(self):
+		self.ev("transport.answered", event_id="a1")
+		self.mijoz("Ha, rahmat, ikkita olaman", 20000, "m1")
+		self.mijoz("Buyurtmani o‘chirmang", 22000, "m2")
+		self.assertEqual(self.wrapups(), [])
+
+	def test_not_sent_when_ai_already_ending(self):
+		self.ev("transport.answered", event_id="a1")
+		self.function_call("qongiroqni_tugatish", {"sabab": "x"})
+		self.mijoz("Xayr", 20000, "m1")
+		self.assertEqual(self.wrapups(), [])
+
+	def test_phrase_split_by_ai_speech_still_counts(self):
+		# AIQ-2026-00191: AI bir vaqtda gapirgani uchun «Telefonini» va «qo'y» alohida qatorlarga tushdi
+		self.ev("transport.answered", event_id="a1")
+		self.mijoz("Telefonini", 27000, "m1")
+		self.ev("session.output_transcript.delta", event_id="o1", delta="ayta olasizmi?", start_ms=27200, end_ms=27400)
+		self.mijoz(" qo'y", 27400, "m2")
+		self.assertEqual(len(self.wrapups()), 1)
+
+
+class TestJimPaket(Base):
+	"""AIQ-2026-00192: AI «Xayr!» dedi, lekin OpenAI jim (nol) audio paketlarini yuborib turgani uchun go'shak qo'yilmadi."""
+
+	def test_silent_output_frames_do_not_block_goodbye_hangup(self):
+		self.ev("transport.answered", event_id="a1")
+		self.ev("session.output_transcript.delta", event_id="o1", delta="Ertaga bog‘lanamiz. Xayr!", start_ms=38000, end_ms=39000)
+		for i in range(25):
+			self.ev("session.output_audio.delta", delta=audio(200, value=0), start_ms=39000 + i * 200, end_ms=39200 + i * 200)
+			self.tick(0.2)
+		self.assertEqual(self.conn.hangups, 1)
+
+	def test_silent_frames_after_end_tool_hang_up_quickly(self):
+		self.function_call("qongiroqni_tugatish", {"sabab": "x"})
+		for i in range(15):
+			self.ev("session.output_audio.delta", delta=audio(200, value=0), start_ms=i * 200, end_ms=i * 200 + 200)
+			self.tick(0.2)
+		self.assertEqual(self.conn.hangups, 1)  # 12 soniya kutilmaydi
+

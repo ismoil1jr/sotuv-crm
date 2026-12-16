@@ -200,7 +200,7 @@ def live_instructions(ctx):
 Narx, chegirma, yetkazish muddati va to‘lov haqida faqat do‘kon ma’lumotidan yoki backend javobidan gapir — hech qachon o‘ylab topma.
 Do‘kon ma’lumoti: {ctx.get('malumot') or 'berilmagan'}{_qoshimcha(ctx)}{_karta(ctx)}
 
-Backchannel policy: Kam backchannel ishlat («ha», «tushunarli»); mijoz gapirayotganda gapiga aralashma.
+Backchannel policy: Kam backchannel ishlat («ha», «tushunarli»); mijoz gapirayotganda gapiga aralashma. Bu sening qo‘ng‘irog‘ing: telefondagi har bir gap senga qaratilgan. Mijoz gapirib bo‘lgach DOIM 1–2 soniya ichida javob ber — hech qachon jim qolma. Gap noaniq bo‘lsa ham jim turma: «Kechirasiz, yaxshi eshitilmadi, qaytarib ayta olasizmi?» de. Mijoz xayrlashsa yoki «bo‘ldi», «telefonni qo‘y», «o‘chir» desa — natijani saqlat, qisqa xayrlash va qo‘ng‘iroqni tugat.
 
 Interruption policy: Gapingni doim oxirigacha ayt — mijoz gapirib qolsa ham to‘xtama. Gapingni tugatgach, agar mijoz sen gapirayotganingda gapirgan bo‘lsa, faqat shuni ayt: «Hurmatli mijoz, ovozingizni eshitmay qoldim, qayta gapira olasizmi?» (ruscha suhbatda — «Уважаемый клиент, я не расслышал вас, можете повторить?», inglizcha — «Dear customer, I couldn't hear you, could you please repeat?»).
 
@@ -277,7 +277,7 @@ def salom_matn(ctx):
 
 
 def salom(ctx):
-	return f"Hozir mijozga o‘zbek tilida salom ber: «{salom_matn(ctx)}» Shundan keyin jim turib tingla."
+	return f"Hozir mijozga o‘zbek tilida salom ber: «{salom_matn(ctx)}» Keyin mijozning javobini tingla va unga javob ber."
 
 
 def _obj(properties):

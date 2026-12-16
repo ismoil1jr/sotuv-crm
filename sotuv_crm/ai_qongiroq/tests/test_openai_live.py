@@ -94,3 +94,9 @@ class TestCheckKey(unittest.TestCase):
 
 if __name__ == "__main__":
 	unittest.main()
+
+
+class TestUlanish(unittest.TestCase):
+	def test_shared_session_does_not_reuse_idle_connections(self):
+		# AIQ-2026-00180/183/185: 20+ daqiqa jimlikdan keyin eski keep-alive ulanish o'lik bo'lib, POST 60 soniya qotdi
+		self.assertEqual(openai_live.http.headers.get("Connection"), "close")

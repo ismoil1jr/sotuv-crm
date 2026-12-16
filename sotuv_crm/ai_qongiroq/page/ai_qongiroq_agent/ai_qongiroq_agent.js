@@ -686,16 +686,25 @@ class AIQongiroqAgent {
 	async stop_call() {
 		const d = this.cur;
 		if (this.gemini && this.gemini.name === d.name) return this.gemini.stop("Admin to‘xtatdi");
+		// Bir marta bosish yetadi: qayta bosish mikrofonni yopish taymerini cho'zmasin (AIQ-2026-00184: 13 ta ogohlantirish)
+		if (this.stopping === d.name) return;
+		this.stopping = d.name;
+		this.$detail.find("[data-stop]").prop("disabled", true).text(__("To‘xtatilmoqda…"));
 		const b = this.browser;
 		if (b && b.name === d.name) {
 			// GPT-Live'da hodisalar kanali ko'pincha ochilmaydi — go'shakni server qo'yadi (sideband), mikrofon esa
-			// har holda bir necha soniyada shu yerda yopiladi (server javob bermasa ham)
+			// har holda 3 soniyada shu yerda yopiladi (server javob bermasa ham)
 			if (b.dc && b.dc.readyState === "open") b.dc.send(JSON.stringify({ type: "session.close" }));
-			clearTimeout(b.close_timer);
-			b.close_timer = setTimeout(() => this.cleanup_browser(), 6000);
+			if (!b.close_timer) b.close_timer = setTimeout(() => this.cleanup_browser(), 3000);
 		}
-		await frappe.xcall(AIQ_API + "toxtatish", { name: d.name });
-		frappe.show_alert({ message: __("To‘xtatilmoqda…"), indicator: "orange" });
+		try {
+			await frappe.xcall(AIQ_API + "toxtatish", { name: d.name });
+			frappe.show_alert({ message: __("To‘xtatilmoqda…"), indicator: "orange" });
+		} catch (e) {
+			this.stopping = null;  // server xatosi — qayta bosish mumkin bo'lsin
+			this.$detail.find("[data-stop]").prop("disabled", false);
+			throw e;
+		}
 	}
 
 	confirm_dialog() {
