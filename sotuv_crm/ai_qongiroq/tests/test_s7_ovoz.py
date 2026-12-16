@@ -93,6 +93,12 @@ class TestSuhbatQoidalari(unittest.TestCase):
 			for n in needles:
 				self.assertIn(n, text, (k, n))
 
+	def test_starts_uzbek_never_asks_language_and_saves_crm_data_in_uzbek(self):
+		# Mijoz rus bo'lsa — ruscha davom etadi, lekin menejer CRM'da bir xil (o'zbek lotin) yozuvni ko'radi
+		self.each("Qaysi tilda gaplashishni so‘rama")
+		self.assertIn("o‘zbek lotin yozuvida", korsatma.ASBOB_QOIDALARI)
+		self.assertIn("Yunusobod tumani", korsatma.ASBOB_QOIDALARI)
+
 	def test_address_correction_does_not_loop(self):
 		# AIQ-2026-00170: ko'cha nomi 6 marta noto'g'ri qaytarildi, rad etilgan «Ulug'bek MFY» qolib ketdi
 		self.each("harflab", "2 marta", "menejerimiz qo‘ng‘iroq qilib aniqlashtiradi")
