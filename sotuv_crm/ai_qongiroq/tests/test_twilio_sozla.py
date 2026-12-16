@@ -240,3 +240,11 @@ class TestTasdiqlash(unittest.TestCase):
 		with self.assertRaises(tw.TwilioError) as cm:
 			tw.sozla(SID, TOKEN, sotib_ol=True, http=fake)
 		self.assertIn("Raqamimni tasdiqlash", str(cm.exception))
+
+	def test_limited_trial_verification_says_upgrade(self):
+		fake = FakeTwilio(type_="Trial")
+		fake.fail[("POST", f"{API}/OutgoingCallerIds.json")] = (
+			400, {"code": 10002, "message": "Sorry! Placing verification calls is not supported on trial accounts.", "status": 400})
+		with self.assertRaises(tw.TwilioError) as cm:
+			tw.tasdiqlash(SID, TOKEN, "+998998011026", http=fake)
+		self.assertIn("Upgrade", str(cm.exception))

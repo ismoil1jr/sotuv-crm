@@ -67,6 +67,9 @@ class _Client:
 			if code == 21404:  # trial: raqam sotib olishdan oldin o'z raqamini tasdiqlash shart
 				msg = ("Trial akkaunt avval o‘z telefon raqamini tasdiqlashi kerak: ⚙ Sozlash → «📞 Raqamimni tasdiqlash» "
 				       "tugmasini bosing, keyin avtomatik sozlashni qayta bosing.")
+			if code == 10002:  # yangi «Limited trial»: tasdiqlash qo'ng'irog'i va ko'p API taqiqlangan
+				msg = ("Twilio’ning «Limited trial» akkaunti buni qila olmaydi. Twilio Console → Upgrade (Full access, karta "
+				       "bilan) qiling — keyin «⚡ Twilio’ni avtomatik sozlash» raqamni o‘zi oladi, tasdiqlash shart bo‘lmaydi.")
 			raise TwilioError(f"Twilio xatosi ({r.status_code}{f', {code}' if code else ''}): {msg}")
 		return body
 
