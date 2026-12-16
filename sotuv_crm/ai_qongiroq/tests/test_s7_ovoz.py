@@ -93,6 +93,15 @@ class TestSuhbatQoidalari(unittest.TestCase):
 			for n in needles:
 				self.assertIn(n, text, (k, n))
 
+	def test_address_correction_does_not_loop(self):
+		# AIQ-2026-00170: ko'cha nomi 6 marta noto'g'ri qaytarildi, rad etilgan «Ulug'bek MFY» qolib ketdi
+		self.each("harflab", "2 marta", "menejerimiz qo‘ng‘iroq qilib aniqlashtiradi")
+		self.assertIn("olib_tashlash", korsatma.ASBOB_QOIDALARI)  # asboblarni chaqiradigan model uchun
+
+	def test_does_not_assume_who_the_product_is_for(self):
+		# AIQ-2026-00169: «Farzandingiz necha yoshda?» — mijoz «o'zim uchun» dedi
+		self.each("Taxmin qilma", "o‘zi uchun")
+
 	def test_phone_call_not_text_chat_and_photos_via_telegram(self):
 		self.each("TELEFON", "matnli xabar", "Telegram yoki Instagram", "«rasm yuborish kerak»")
 

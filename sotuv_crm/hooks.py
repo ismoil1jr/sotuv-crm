@@ -35,8 +35,8 @@ add_to_apps_screen = [
 
 # include js, css files in header of desk.html
 # app_include_css = "/assets/sotuv_crm/css/sotuv_crm.css"
-# Qo'ng'iroq yozuvi pleyeri (mp.voice_note) va yangi murojaat signali (ovoz + ekrandagi xabar)
-app_include_js = ["/assets/sotuv_crm/js/voice_note.js", "/assets/sotuv_crm/js/sotuv_notify.js"]
+# Qo'ng'iroq yozuvi pleyeri (mp.voice_note) va yangi murojaat signali (ovoz + ekrandagi xabar); «Tovar qo‘shish» sidebar bandi shu tabda ochiladi va yonadi
+app_include_js = ["/assets/sotuv_crm/js/voice_note.js", "/assets/sotuv_crm/js/sotuv_notify.js", "/assets/sotuv_crm/js/sotuv_sidebar.js"]
 
 # include js, css files in header of web template
 # web_include_css = "/assets/sotuv_crm/css/sotuv_crm.css"

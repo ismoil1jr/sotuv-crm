@@ -84,6 +84,8 @@ class TestYoz(UnitTestCase):
 		# AI'ning savoli BERILMAYDI: berilganda Flash aks-sado/shovqindan mijoz aytmagan «Yo'q»ni to'qidi (AIQ-00167)
 		self.assertNotIn("Qaysi telefonni xohlaysiz?", parts[0]["text"])
 		self.assertIn("AI agent ovozi", parts[0]["text"])
+		# AIQ-2026-00170: «Murtinur ko'chasi» → «Murtazo», hatto «Ulug'bek MFY, Tinchlik ko'chasi» deb to'qildi
+		self.assertIn("tanish yoki mashhur nomga almashtirma", parts[0]["text"])
 		self.assertIn("iPhone 18 Pro Max; Samsung S26", parts[0]["text"])  # katalog nomlari
 		self.assertIn("lotin", parts[0]["text"])
 		# 2026-12-14 tajriba: lite model katalogdagi «17 Pro Max»ni ko'rib, mijozning «18 Pro Max»ini 17 deb yozdi

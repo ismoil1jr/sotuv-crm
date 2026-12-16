@@ -48,6 +48,7 @@ class TestIgAi(UnitTestCase):
 			patch("sotuv_crm.catalog._get_prices", return_value={"IT-9": 5.0}),
 			patch("sotuv_crm.catalog._get_stock", return_value={}),
 			patch("sotuv_crm.catalog._get_variant_stock", return_value={"IT-9": 7}),
+			patch("sotuv_crm.catalog._url_template", return_value=""),  # get_value mock'i sozlamani o'qishni buzmasin
 			patch("frappe.db.get_value", return_value="WH"),
 		):
 			return ig_ai.catalog("Shop")[0]
@@ -60,8 +61,10 @@ class TestIgAi(UnitTestCase):
 	def test_catalog_non_stock_item_is_bor(self):
 		self.assertEqual(self._holat(is_stock_item=0)["holat"], "bor")
 
-	def test_catalog_tez_kunda_is_tugagan(self):
-		self.assertEqual(self._holat(mp_tez_kunda=1, has_variants=1)["holat"], "tugagan")
+	def test_catalog_ignores_hidden_tez_kunda_flag(self):
+		# «Tez kunda» Tovar formasidan yashirilgan (tovar_forma) — eski belgi tovarni «tugagan» qilib qo'ymasin
+		# (2026-12-16: «1000 so'z» kitobi shu sabab AI'da «hozircha yo'q» bo'lib qolgan)
+		self.assertEqual(self._holat(mp_tez_kunda=1, is_stock_item=0)["holat"], "bor")
 
 	def test_catalog_missing_price_is_none(self):
 		rows = [frappe._dict(name="IT-2", item_name="X", is_stock_item=1, has_variants=0, mp_tez_kunda=0)]

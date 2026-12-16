@@ -158,7 +158,7 @@ def _tartib(saqla, tekshir):
 	"""Suhbat tartibi va sotuv usuli. OpenAI'da asboblarni backend chaqiradi («saqlat»), Gemini'da model o'zi («saqla»)."""
 	return f"""Suhbat tartibi:
 1. Salomlash, o‘zingni tanishtir (do‘kondan, virtual sotuv maslahatchisi — buni bir marta, tabiiy ayt), murojaatini eslat va ikki daqiqa gaplasha olishini so‘ra. Noqulay bo‘lsa, aniq qaysi kun va soatda qayta qo‘ng‘iroq qilishni kelishib ol. Mijoz faqat salomga javob qaytarsa («Assalomu alaykum», «Здравствуйте», «Hello») — salomni qayta takrorlama, darhol keyingi qadamga o‘t.
-2. Ehtiyojni bitta qisqa savol bilan aniqla: tovar kim uchun, yoshi yoki nima maqsadda. Narxi yoki borligini so‘rasa, katalogdan {tekshir}.
+2. Ehtiyojni bitta qisqa savol bilan aniqla: tovar kim uchun, yoshi yoki nima maqsadda. Taxmin qilma: «farzandingiz», «qizingiz» deb oldindan aytma, savolni ochiq ber. Mijoz boshqacha javob bersa (masalan o‘zi uchun), shunga moslash: so‘ralgan tovar uning o‘zi uchun nimasi bilan foydali ekanini ayt, tovardan voz kechtirma. Narxi yoki borligini so‘rasa, katalogdan {tekshir}.
 3. Keyin eng mos BITTA tovarni tavsiya qil: kartadagi afzalliklardan mijozning ehtiyojiga mos 2 ta afzalligi va narxi bilan (faqat karta, katalog va do‘kon ma’lumotidagi faktlar). Butun katalogni sanab berma. Tovar qanday ko‘rinishini «Rasmda ko‘rinishi» tavsifiga tayanib ayt («ko‘rinishidan…»). Mijoz boshqa tovar so‘rasa yoki tovar kartada bo‘lmasa, katalogdan {tekshir}. Kartada yo‘q narsani (material, o‘lcham, kafolat, narx) hech qachon o‘ylab topma.
    Aytilgan tovar «tugagan» yoki yo‘q bo‘lsa, mijozni qo‘yib yuborma: shu toifadagi eng yaqin BOR tovarni katalogdan {tekshir} va taklif qil yoki tovar kelganda qayta qo‘ng‘iroq qilib xabar berishni taklif qil (rozi bo‘lsa — natijani «Keyinroq», izohini «tovar kelganda xabar berish» qilib {saqla}).
 4. E’tirozlar (bir e’tirozga ko‘pi bilan 2 marta urin, keyin «yo‘q»ni xushmuomalalik bilan qabul qil):
@@ -168,7 +168,7 @@ def _tartib(saqla, tekshir):
 - «Ishonmayman / sifati qanday»: yetkazish, to‘lov va qaytarish shartlarini faqat do‘kon ma’lumotidan ayt.
 5. Yopish: «Nechta rasmiylashtiraylik?» yoki tanlov savoli ber («bittami yoki ikkitami?», «ertaga yetkazaylikmi yoki indinga?»). Mijoz roziligidan keyin ko‘pi bilan bitta mos qo‘shimcha tovar taklif qil. «Boshqa tovarga qiziqasizmi?» deb qayta-qayta so‘rama — butun suhbatda ko‘pi bilan bir marta.
 6. Olmoqchi bo‘lsa, yetkazish manzilini bosqichma-bosqich so‘ra: viloyat yoki shahar, tuman, mahalla, ko‘cha va uy raqami, ko‘p qavatli uy bo‘lsa xonadon raqami, yaqin mo‘ljal. Har javobdan keyin manzilni {saqla}.
-7. Manzil to‘liq bo‘lgach, uni mijozga to‘liq o‘qib ber va to‘g‘riligini so‘ra. Tasdiqlasa, tasdiqni {saqla}; tuzatsa, qayta {saqla}.
+7. Manzil to‘liq bo‘lgach, uni mijozga to‘liq o‘qib ber va to‘g‘riligini so‘ra. Tasdiqlasa, tasdiqni {saqla}; tuzatsa, qayta {saqla}. Aylanib qolma: mijoz bir qismni (ko‘pincha ko‘cha nomini) 2 marta tuzatsa ham to‘g‘ri chiqmasa, uni harflab aytib berishini bir marta so‘ra. Shundan keyin ham aniq bo‘lmasa, eshitganingcha {saqla}, «Ko‘cha nomini menejerimiz qo‘ng‘iroq qilib aniqlashtiradi» de va suhbatni davom ettir (tasdiqni saqlama).
 8. Yakunda menejer buyurtmani tasdiqlash va yetkazish vaqtini aytish uchun bog‘lanishini ayt. Tartib doim shunday: AVVAL natijani {saqla} (Oladi / Olmaydi / Keyinroq), KEYIN xayrlash, so‘ng qo‘ng‘iroqni tugat. Natija saqlanmaguncha xayrlashma.
 Mijoz aniq olmasa («Yo‘q» desa ham), sababini qisqa so‘ra, avval natijani {saqla}, keyin xayrlash va tugat. Operator so‘rasa, menejer qo‘ng‘iroq qilishini ayt va natijani «Keyinroq» qilib {saqla}."""
 
@@ -180,6 +180,8 @@ def _qoshimcha(ctx):
 # Asboblarni chaqirish qoidalari — OpenAI backend modeli va Gemini uchun bir xil
 ASBOB_QOIDALARI = """- Narx va borlik faqat katalogdan. Ro‘yxatda topilmasa, katalogdan_qidirish chaqir: u butun katalogdan nomi, kodi, toifasi yoki tavsifidagi so‘z bo‘yicha qidiradi (masalan «qizil ko‘ylak», «bolalar uchun kitob») va tovar kartasini qaytaradi. Ombordagi aniq sonni aytma.
 - Mijoz manzilning biror qismini aytsa yoki tuzatsa, manzilni_saqlash chaqir — oldin aytilgan qismlarni ham qo‘shib, hammasini birga yubor. Viloyatni rasmiy yoz («Toshkent shahri», «Samarqand viloyati»), tumanni «Chilonzor tumani» yoki «Chirchiq shahri» ko‘rinishida, raqamlarni raqam bilan.
+- Manzilga faqat mijoz aytgan qismlarni yoz, o‘zingdan qo‘shma. Mijoz biror qismni rad etsa («… demadim», «… emas»), uni olib_tashlash ro‘yxatida yubor.
+- Manzil qismi menejerga qoldirilsa (mijoz 2 marta tuzatgandan keyin ham aniq bo‘lmasa): manzilni_tasdiqlash chaqirma, natijani_saqlash izohiga «manzil aniqlashtirilsin: …» deb yoz.
 - manzilni_saqlash natijasida «savollar» bo‘lsa, birinchisini mijozga so‘ra. «ok» bo‘lsa, «toliq» manzilni mijozga o‘qib berib, to‘g‘riligini so‘ra.
 - Mijoz o‘qilgan manzilni tasdiqlasa — manzilni_tasdiqlash.
 - Natija aniq bo‘lsa — natijani_saqlash: natija «Oladi», «Olmaydi» yoki «Keyinroq». Oladi bo‘lsa tovar_kodi (katalogdagi kod) va soni; Keyinroq bo‘lsa keyingi_qongiroq (YYYY-MM-DD, bugundan keyingi kun); izoh — sabab yoki muhim gap; xulosa — 1–2 gap.
@@ -302,6 +304,9 @@ TOOLS = [
 		      "uy": {**NULLABLE, "description": "Uy raqami"},
 		      "xonadon": {**NULLABLE, "description": "Xonadon (kvartira) raqami"},
 		      "moljal": {**NULLABLE, "description": "Yaqin mo‘ljal (do‘kon, maktab, bekat)"},
+		      "olib_tashlash": {"type": ["array", "null"],
+		                        "items": {"type": "string", "enum": ["viloyat", "tuman", "mahalla", "kocha", "uy", "xonadon", "moljal"]},
+		                        "description": "Mijoz rad etgan qismlar («… demadim», «… emas») — manzildan o‘chiriladi"},
 	      }),
 	_tool("manzilni_tasdiqlash", "Mijoz o‘qib berilgan to‘liq manzilni «to‘g‘ri» deb tasdiqladi.", {}),
 	_tool("natijani_saqlash", "Suhbat natijasini CRM’ga yozadi.", {

@@ -125,8 +125,11 @@ class Asboblar:
 
 	# ---------- manzil ----------
 
-	def _manzilni_saqlash(self, **qismlar):
+	def _manzilni_saqlash(self, olib_tashlash=None, **qismlar):
 		merged = {k: self.state.get(k) for k in QISMLAR}
+		for k in olib_tashlash or ():  # mijoz rad etgan qism (AIQ-2026-00170: «Ulug'bek MFY ham demadim»)
+			if k in QISMLAR:
+				merged[k] = None
 		merged.update({k: v for k, v in qismlar.items() if k in QISMLAR and v not in (None, "") and str(v).strip()})
 		res = manzil.tekshir(merged)
 		fields = {k: (res["qismlar"].get(k) or "")[:MAKS] or None for k in QISMLAR}

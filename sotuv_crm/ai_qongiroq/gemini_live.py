@@ -71,6 +71,8 @@ def _schema(node):
 	for k in ("description", "enum"):
 		if k in node:
 			out[k] = node[k]
+	if t == "array" and node.get("items"):
+		out["items"] = _schema(node["items"])
 	if t == "object":
 		props = node.get("properties") or {}
 		out["properties"] = {k: _schema(v) for k, v in props.items()}

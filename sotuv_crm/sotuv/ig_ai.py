@@ -103,9 +103,9 @@ def entries(shop, rows):
 	stock = _get_stock(codes, warehouse)
 	stock.update(_get_variant_stock([r.name for r in rows if r.has_variants], warehouse))
 
-	def in_stock(r):  # eski storefront._build_catalog bilan bir xil qoida
-		if r.mp_tez_kunda:
-			return False
+	def in_stock(r):  # eski storefront._build_catalog qoidasi, «Tez kunda»siz
+		# «Tez kunda» CRM Tovar formasida yashirin (tovar_forma) — egasi uni ko'rmaydi va o'chira olmaydi, shuning
+		# uchun AI uchun hisobga olinmaydi. Tovarni sotuvdan olish: «Katalogda / AI sotsin» belgisini olib tashlash.
 		return (stock.get(r.name, 0) > 0) if (r.is_stock_item or r.has_variants) else True
 
 	return [

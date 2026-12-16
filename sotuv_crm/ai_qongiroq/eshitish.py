@@ -46,6 +46,7 @@ Mijoz aynan nima degan bo'lsa, shuni yoz — tarjima qilma, o'zingdan qo'shma, t
 - Yozuvda karnaydan kelayotgan AI agent ovozi (do'kon nomidan gapiradi, tovar, narx aytadi, savol beradi) ham bo'lishi
   mumkin — uni yozma, faqat mijozning o'z gapini yoz. Faqat AI ovozi yoki aks-sado bo'lsa — bo'sh matn («»).
 - Taxmin qilma: aniq eshitilmagan so'zni yozma. «Ha», «yo'q», «mayli» kabi javobni faqat aniq eshitilgan bo'lsa yoz.
+- Ism, ko'cha va mahalla nomi noodatiy bo'lsa ham eshitilganicha yoz: tanish yoki mashhur nomga almashtirma, aytilmagan nom yoki manzil qismini qo'shma.
 {kontekst}
 Faqat JSON qaytar: {{"matn": "..."}}"""
 

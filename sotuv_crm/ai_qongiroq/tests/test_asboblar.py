@@ -55,6 +55,15 @@ class TestManzil(unittest.TestCase):
 		self.assertEqual(store.fields["toliq_manzil"], res["toliq"])
 		self.assertTrue(store.fields["xarita"].startswith("https://yandex.uz/maps/"))
 
+	def test_denied_part_is_removed(self):
+		# AIQ-2026-00170: «Ulug'bek MFY ham demadim» — rad etilgan qism manzildan o'chirilsin, qolganlari qolsin
+		a, store = make()
+		a.run("manzilni_saqlash", {"viloyat": "Toshkent", "tuman": "Yunusobod tumani", "mahalla": "Ulug'bek MFY",
+		                           "kocha": "Tinchlik", "uy": "87"})
+		res = a.run("manzilni_saqlash", {"kocha": "Murtinur", "olib_tashlash": ["mahalla"]})
+		self.assertEqual(res["toliq"], "Toshkent shahri, Yunusobod tumani, Murtinur ko‘chasi, 87-uy")
+		self.assertIsNone(store.fields["mahalla"])
+
 	def test_confirm_needs_complete_address(self):
 		a, store = make()
 		a.run("manzilni_saqlash", {"viloyat": "Toshkent"})

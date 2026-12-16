@@ -103,6 +103,9 @@ class TestSetup(unittest.TestCase):
 		self.assertEqual(params["type"], "OBJECT")
 		self.assertEqual(params["properties"]["tuman"]["type"], "STRING")
 		self.assertTrue(params["properties"]["tuman"]["nullable"])
+		olib = params["properties"]["olib_tashlash"]  # massiv: elementlari ham Gemini sxemasiga o'giriladi
+		self.assertEqual((olib["type"], olib["items"]["type"]), ("ARRAY", "STRING"))
+		self.assertIn("mahalla", olib["items"]["enum"])
 		self.assertEqual(params.get("required", []), [])
 		natija = by["natijani_saqlash"]["parameters"]
 		self.assertEqual(natija["properties"]["natija"]["enum"], ["Oladi", "Olmaydi", "Keyinroq"])
