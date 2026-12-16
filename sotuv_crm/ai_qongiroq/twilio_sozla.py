@@ -64,6 +64,9 @@ class _Client:
 		if r.status_code // 100 != 2:
 			code = body.get("code")
 			msg = body.get("message") or (r.text or "")[:200]
+			if code == 21404:  # trial: raqam sotib olishdan oldin o'z raqamini tasdiqlash shart
+				msg = ("Trial akkaunt avval o‘z telefon raqamini tasdiqlashi kerak: ⚙ Sozlash → «📞 Raqamimni tasdiqlash» "
+				       "tugmasini bosing, keyin avtomatik sozlashni qayta bosing.")
 			raise TwilioError(f"Twilio xatosi ({r.status_code}{f', {code}' if code else ''}): {msg}")
 		return body
 
@@ -147,6 +150,27 @@ def _trunk(c, sid, cl, qadamlar):
 		c.post(f"{TRUNKING}/Trunks/{t['sid']}/CredentialLists", CredentialListSid=cl)
 		qadamlar.append("Login-parol ro‘yxati trunk’ga ulandi")
 	return t["sid"], t.get("domain_name") or domain
+
+
+def _e164(phone):
+	digits = _digits(phone)
+	if len(digits) == 9:  # 99 801 10 26 -> +998998011026
+		digits = "998" + digits
+	return f"+{digits}" if 10 <= len(digits) <= 15 else None
+
+
+def tasdiqlash(sid, token, telefon, http=None):
+	"""Trial akkaunt uchun o'z raqamini Twilio'da tasdiqlash (Verified Caller ID). Twilio shu raqamga qo'ng'iroq qilib,
+	qaytarilgan 6 xonali kodni terishni so'raydi. Qaytaradi: {kod, telefon, tasdiqlangan}."""
+	phone = _e164(telefon)
+	if not phone:
+		raise TwilioError("Telefon raqam noto‘g‘ri — masalan +998901234567")
+	c = _Client(sid, token, http or requests.Session())
+	if c.get(f"{c.api}/OutgoingCallerIds.json", PhoneNumber=phone).get("outgoing_caller_ids"):
+		return {"kod": None, "telefon": phone, "tasdiqlangan": True}
+	# CallDelay — kodni ekranda o'qib olishga vaqt; qo'ng'iroq shundan keyin keladi
+	r = c.post(f"{c.api}/OutgoingCallerIds.json", PhoneNumber=phone, FriendlyName="Sotuv CRM", CallDelay=15)
+	return {"kod": r.get("validation_code"), "telefon": phone, "tasdiqlangan": False}
 
 
 def sozla(sid, token, afzal_raqam=None, sotib_ol=False, http=None):

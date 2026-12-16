@@ -241,6 +241,20 @@ class TestTwilioSozlash(Base):
 			api.twilio_sozlash(account_sid="", auth_token="")
 		m.assert_not_called()
 
+	def test_verify_phone_uses_saved_credentials(self):
+		self.run_setup(dict(NATIJA), account_sid=SID, auth_token="tok-1")
+		with mock.patch.object(twilio_sozla, "tasdiqlash", return_value={"kod": "482915", "telefon": "+998998011026",
+		                                                               "tasdiqlangan": False}) as m:
+			r = api.twilio_raqam_tasdiqlash(telefon="+998 99 801 10 26")
+		self.assertEqual(m.call_args.args, (SID, "tok-1", "+998 99 801 10 26"))
+		self.assertEqual(r["kod"], "482915")
+
+	def test_verify_phone_twilio_error_is_returned(self):
+		self.run_setup(dict(NATIJA), account_sid=SID, auth_token="tok-1")
+		with mock.patch.object(twilio_sozla, "tasdiqlash", side_effect=twilio_sozla.TwilioError("Telefon raqam noto‘g‘ri")):
+			r = api.twilio_raqam_tasdiqlash(telefon="12")
+		self.assertEqual((r["ok"], r["xabar"]), (False, "Telefon raqam noto‘g‘ri"))
+
 	def test_needs_number_flag_and_nothing_changed(self):
 		self.settings(sip_host="")
 		r, _ = self.run_setup(error=twilio_sozla.TwilioError("Raqam yo‘q", raqam_kerak=True), account_sid=SID, auth_token="t")

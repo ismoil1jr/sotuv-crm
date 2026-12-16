@@ -776,6 +776,9 @@ class AIQongiroqAgent {
 					description: s.twilio_auth_token_bor ? __("✓ Token saqlangan") : __("Twilio Console → Account Info → Auth Token") },
 				{ fieldname: "twilio_btn", fieldtype: "Button", label: __("⚡ Twilio’ni avtomatik sozlash"),
 					click: () => this.twilio_setup(d, save) },
+				{ fieldname: "twilio_tasdiq_btn", fieldtype: "Button", label: __("📞 Raqamimni tasdiqlash (Trial)"),
+					description: __("Trial akkaunt raqam olishdan va qo‘ng‘iroq qilishdan oldin o‘z raqamini tasdiqlashi kerak"),
+					click: () => this.twilio_verify(d, save) },
 				{ fieldtype: "Section Break", label: __("SIP trunk (avtomatik sozlash o‘zi to‘ldiradi)"), collapsible: 1, collapsible_depends_on: "eval:0" },
 				{ fieldname: "sip_host", fieldtype: "Data", label: __("Termination SIP URI"), default: s.sip_host,
 					description: __("Twilio → Elastic SIP Trunking → Termination, masalan pandoo.pstn.twilio.com (Secure Trunking yoqilgan)") },
@@ -834,6 +837,25 @@ class AIQongiroqAgent {
 		};
 		d.show();
 		for (const ms of [300, 1000, 2500]) setTimeout(tozala, ms);
+	}
+
+	async twilio_verify(d, save) {
+		await save(d.get_values(true));
+		const first = String(d.get_value("sinov_raqamlar") || "").split(/\n/).map((x) => x.trim()).find(Boolean);
+		frappe.prompt([{ fieldname: "telefon", fieldtype: "Data", label: __("Telefon raqamingiz"), reqd: 1, default: first || "+998" }],
+			async (v) => {
+				const r = (await frappe.call({ method: AIQ_API + "twilio_raqam_tasdiqlash", args: { telefon: v.telefon },
+					freeze: true, freeze_message: __("Twilio’ga so‘rov yuborilmoqda…") })).message;
+				if (!r.ok) return frappe.msgprint({ title: __("❌ Tasdiqlab bo‘lmadi"), message: aiq_esc(r.xabar), indicator: "red" });
+				if (r.tasdiqlangan) {
+					return frappe.msgprint({ title: __("✅ Raqam tasdiqlangan"), indicator: "green",
+						message: __("{0} allaqachon tasdiqlangan — endi «⚡ Twilio’ni avtomatik sozlash»ni bosing.", [aiq_esc(r.telefon)]) });
+				}
+				frappe.msgprint({ title: __("📞 Twilio sizga qo‘ng‘iroq qiladi"), indicator: "blue", message: `
+					<p>${__("~15 soniyadan keyin {0} raqamiga AQSh (+1) raqamidan qo‘ng‘iroq keladi. Ko‘taring — inglizcha ovoz kod so‘raydi, telefon klaviaturasida shu raqamlarni tering:", [aiq_esc(r.telefon)])}</p>
+					<div style="font-size:44px;font-weight:700;letter-spacing:8px;text-align:center;margin:12px 0">${aiq_esc(r.kod)}</div>
+					<p>${__("Keyin «⚡ Twilio’ni avtomatik sozlash»ni bosing va raqam sotib olishga «Yes» deng.")}</p>` });
+			}, __("O‘z raqamingizni Twilio’da tasdiqlash"), __("Qo‘ng‘iroq qilsin"));
 	}
 
 	async twilio_setup(d, save, buy = 0) {

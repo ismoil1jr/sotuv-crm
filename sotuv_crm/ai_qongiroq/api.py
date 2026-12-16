@@ -560,6 +560,26 @@ def kalitni_tekshir():
 
 
 @frappe.whitelist(methods=["POST"])
+def twilio_raqam_tasdiqlash(telefon=None):
+	"""Trial Twilio: o'z raqamini tasdiqlash (Verified Caller ID). Saqlangan SID/token bilan; Twilio shu raqamga
+	qo'ng'iroq qiladi, sahifa qaytgan kodni ko'rsatadi. Raqam sotib olishdan oldin shart (Twilio 21404)."""
+	_check()
+	_only_admin()
+	from sotuv_crm.ai_qongiroq import twilio_sozla
+
+	doc = frappe.get_single(ishchi.SETTINGS)
+	sid = doc.twilio_account_sid
+	token = doc.get_password("twilio_auth_token", raise_exception=False)
+	if not (sid and token):
+		frappe.throw(_("Avval Twilio Account SID va Auth Token kiriting va saqlang"), title=_("Twilio"))
+	try:
+		r = twilio_sozla.tasdiqlash(sid, token, telefon)
+	except twilio_sozla.TwilioError as e:
+		return {"ok": False, "xabar": str(e)}
+	return {"ok": True, **r}
+
+
+@frappe.whitelist(methods=["POST"])
 def twilio_sozlash(account_sid=None, auth_token=None, raqam_sotib_ol=0):
 	"""«⚡ Twilio’ni avtomatik sozlash»: Account SID + Auth Token bilan SIP trunk, login-parol, O'zbekistonga ruxsat va
 	chiquvchi raqamni Twilio'da o'zi sozlaydi va SIP maydonlarini to'ldiradi. Bo'sh token — saqlangani ishlatiladi.

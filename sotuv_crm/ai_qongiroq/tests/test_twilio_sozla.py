@@ -31,6 +31,7 @@ class FakeTwilio:
 		self.uz = uz
 		self.cls, self.creds, self.trunks, self.trunk_cls = [], {}, [], {}
 		self.calls, self.fail = [], {}
+		self.verified = []
 
 	def get(self, url, params=None, auth=None, timeout=None):
 		return self._do("GET", url, params or {}, auth)
@@ -55,6 +56,10 @@ class FakeTwilio:
 				self.numbers.append(n)
 				return Resp(201, n)
 			return ok({"incoming_phone_numbers": self.numbers})
+		if url == f"{API}/OutgoingCallerIds.json":
+			if method == "POST":
+				return Resp(201, {"validation_code": "482915", "phone_number": data["PhoneNumber"], "call_sid": "CA1"})
+			return ok({"outgoing_caller_ids": [v for v in self.verified if v["phone_number"] == data.get("PhoneNumber")]})
 		if url == f"{API}/AvailablePhoneNumbers/US/Local.json":
 			return ok({"available_phone_numbers": self.available})
 		if url == f"{GEO}/Countries/UZ":
@@ -204,3 +209,34 @@ class TestAccount(unittest.TestCase):
 
 if __name__ == "__main__":
 	unittest.main()
+
+
+class TestTasdiqlash(unittest.TestCase):
+	"""Trial akkaunt raqam sotib olishdan oldin o'z raqamini tasdiqlashi kerak (Twilio 21404)."""
+
+	def test_verification_returns_code_and_delays_call(self):
+		fake = FakeTwilio(type_="Trial")
+		r = tw.tasdiqlash(SID, TOKEN, "998 99 801 10 26", http=fake)
+		self.assertEqual(r, {"kod": "482915", "telefon": "+998998011026", "tasdiqlangan": False})
+		[(url, data)] = fake.posts("OutgoingCallerIds")
+		self.assertEqual(data["PhoneNumber"], "+998998011026")
+		self.assertGreaterEqual(int(data["CallDelay"]), 10)  # kodni ekranda o'qib olishga vaqt
+
+	def test_already_verified_number_is_not_called(self):
+		fake = FakeTwilio(type_="Trial")
+		fake.verified = [{"phone_number": "+998998011026"}]
+		r = tw.tasdiqlash(SID, TOKEN, "+998998011026", http=fake)
+		self.assertTrue(r["tasdiqlangan"])
+		self.assertEqual(fake.posts("OutgoingCallerIds"), [])
+
+	def test_bad_phone_is_rejected(self):
+		with self.assertRaises(tw.TwilioError):
+			tw.tasdiqlash(SID, TOKEN, "12", http=FakeTwilio())
+
+	def test_trial_purchase_error_says_to_verify_first(self):
+		fake = FakeTwilio(type_="Trial", numbers=(), available=[{"phone_number": "+14155550199", "capabilities": {"voice": True}}])
+		fake.fail[("POST", f"{API}/IncomingPhoneNumbers.json")] = (
+			400, {"code": 21404, "message": "Trial accounts must verify a phone number before purchasing a Twilio number.", "status": 400})
+		with self.assertRaises(tw.TwilioError) as cm:
+			tw.sozla(SID, TOKEN, sotib_ol=True, http=fake)
+		self.assertIn("Raqamimni tasdiqlash", str(cm.exception))
