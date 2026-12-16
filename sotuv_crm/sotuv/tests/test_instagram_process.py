@@ -37,9 +37,10 @@ class TestInstagramProcess(UnitTestCase):
 		vals.update(kw)
 		return frappe.get_doc(vals).insert(ignore_permissions=True)
 
-	def _run(self, doc, rejim="Yoqilgan", ai=None, lead=None):
+	def _run(self, doc, rejim="Yoqilgan", ai=None, lead=None, modes=None):
 		graph = patch.object(instagram, "_graph", return_value={"id": "R1"})
-		with patch.object(instagram, "_shop", return_value=rejim), \
+		shop = {"side_effect": lambda s, f: modes.get(f)} if modes else {"return_value": rejim}
+		with patch.object(instagram, "_shop", **shop), \
 			patch.object(instagram, "_page_token", return_value="tok"), \
 			patch.object(instagram.ig_ai, "answer", **({"side_effect": ai} if isinstance(ai, Exception) else {"return_value": ai or _ai()})), \
 			patch.object(instagram, "save_lead", return_value=lead or ("MUR-1", False)) as sl, \
@@ -175,6 +176,30 @@ class TestInstagramProcess(UnitTestCase):
 			res, _, _ = self._run(doc)
 		self.assertEqual(res, "Yuborildi")
 		sd.assert_called_once()
+
+	def _dm(self, modes):
+		doc = self._doc(turi="DM")
+		with patch.object(instagram.instagram_dm, "is_human_paused", return_value=False), \
+			patch.object(instagram.instagram_dm, "history", return_value=[]), \
+			patch.object(instagram.instagram_dm, "send_dm", return_value="MID") as sd:
+			res, _, _ = self._run(doc, modes=modes)
+		return res, sd
+
+	def test_process_dm_follows_direct_mode_not_comment_mode(self):
+		res, sd = self._dm({"ig_ai_rejim": "Yoqilgan", "ig_dm_rejim": "O'chiq"})
+		self.assertEqual(res, "Yangi")
+		sd.assert_not_called()
+
+	def test_process_dm_answered_while_comments_off(self):
+		res, sd = self._dm({"ig_ai_rejim": "O'chiq", "ig_dm_rejim": "Yoqilgan"})
+		self.assertEqual(res, "Yuborildi")
+		sd.assert_called_once()
+
+	def test_process_comment_ignores_direct_mode(self):
+		doc = self._doc()
+		res, g, _ = self._run(doc, modes={"ig_ai_rejim": "O'chiq", "ig_dm_rejim": "Yoqilgan"})
+		self.assertEqual(res, "Yangi")
+		g.assert_not_called()
 
 	def test_process_not_yangi_is_noop(self):
 		doc = self._doc(holat="Yuborildi")

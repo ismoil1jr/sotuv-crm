@@ -11,6 +11,7 @@ SHOP = "Test Shop Poll"
 LOCK = frappe.cache.make_key("mp_ig_poll_lock")
 KEYS = [f"mp_ig_pause:{SHOP}", f"mp_ig_since:{SHOP}", "mp_ig_ai_pause", f"mp_ig_last_err:{SHOP}"]
 SECRET = "EAAGsecretPAGEtoken123"
+ROW = frappe._dict(name=SHOP, ig_ai_rejim="Yoqilgan", ig_dm_rejim="Yoqilgan")
 
 
 class TestInstagramPoll(UnitTestCase):
@@ -25,13 +26,15 @@ class TestInstagramPoll(UnitTestCase):
 			frappe.cache.delete_value(k)
 		frappe.cache.delete(LOCK)
 
-	def _run(self, fetch, store=None, shops=(SHOP,), sweep=()):
+	def _run(self, fetch, store=None, shops=(SHOP,), sweep=(), izoh="Yoqilgan", dm="Yoqilgan", messages=()):
+		rows = [frappe._dict(name=s, ig_ai_rejim=izoh, ig_dm_rejim=dm) for s in shops]
+
 		def get_all(doctype, **kw):
-			return list(sweep) if doctype == "Instagram Xabar" else list(shops)
+			return list(sweep) if doctype == "Instagram Xabar" else rows
 
 		with patch.object(instagram.frappe, "get_all", side_effect=get_all) as ga, \
 			patch.object(instagram, "fetch_comments", side_effect=fetch) as f, \
-			patch.object(instagram_dm, "fetch_messages", return_value=[]), \
+			patch.object(instagram_dm, "fetch_messages", return_value=list(messages)) as self.fm, \
 			patch.object(instagram, "store", side_effect=store or (lambda s, c: c["id"])) as st, \
 			patch.object(instagram, "_ig_status") as stat, \
 			patch.object(instagram.frappe, "log_error") as le, \
@@ -43,7 +46,22 @@ class TestInstagramPoll(UnitTestCase):
 	def test_poll_skips_off_shops(self):
 		ga, f, *_ = self._run(lambda *a: [], shops=())
 		f.assert_not_called()
-		self.assertEqual(ga.call_args_list[0].kwargs["filters"]["ig_ai_rejim"], ["!=", "O'chiq"])
+		# Izohlar yoki Direct — qaysi biri yoqilgan bo'lsa ham do'kon tekshiriladi
+		self.assertEqual(ga.call_args_list[0].kwargs["or_filters"],
+			{"ig_ai_rejim": ["!=", "O'chiq"], "ig_dm_rejim": ["!=", "O'chiq"]})
+
+	def test_poll_direct_only_shop_reads_dms_not_comments(self):
+		msg = {"id": "m1", "from_id": "c1", "timestamp": 5}
+		_, f, st, _, _, enq = self._run(lambda *a: [{"id": "a"}], izoh="O'chiq", dm="Yoqilgan", messages=[msg],
+			store=lambda s, c, turi="Izoh": c["id"])
+		f.assert_not_called()
+		self.fm.assert_called_once()
+		self.assertEqual(enq.call_args.kwargs["name"], "m1")
+
+	def test_poll_comments_only_shop_skips_dms(self):
+		_, f, *_ = self._run(lambda *a: [], izoh="Yoqilgan", dm="O'chiq")
+		f.assert_called_once()
+		self.fm.assert_not_called()
 
 	def test_poll_rate_limit_pauses_shop(self):
 		def boom(*a):
@@ -149,7 +167,7 @@ class TestInstagramPoll(UnitTestCase):
 		le.assert_not_called()
 
 	def test_poll_buc_rate_limit_from_dm_pauses_shop(self):
-		with patch.object(instagram.frappe, "get_all", side_effect=lambda d, **kw: [] if d == "Instagram Xabar" else [SHOP]), \
+		with patch.object(instagram.frappe, "get_all", side_effect=lambda d, **kw: [] if d == "Instagram Xabar" else [ROW]), \
 			patch.object(instagram, "fetch_comments", return_value=[]), \
 			patch.object(instagram_dm, "fetch_messages", side_effect=MetaError("limit", code=80006)), \
 			patch.object(instagram, "_ig_status"), \
@@ -190,7 +208,7 @@ class TestInstagramPoll(UnitTestCase):
 
 	def _poll_real_status(self, fetch):
 		sets = []
-		with patch.object(instagram.frappe, "get_all", side_effect=lambda d, **kw: [] if d == "Instagram Xabar" else [SHOP]), \
+		with patch.object(instagram.frappe, "get_all", side_effect=lambda d, **kw: [] if d == "Instagram Xabar" else [ROW]), \
 			patch.object(instagram, "fetch_comments", side_effect=fetch), \
 			patch.object(instagram_dm, "fetch_messages", return_value=[]), \
 			patch.object(meta.frappe.db, "set_value", side_effect=lambda *a, **kw: sets.append(a)), \

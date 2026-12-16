@@ -6,3 +6,4 @@
 # Patches added in this section will be executed after doctypes are migrated
 sotuv_crm.patches.murojaat_keys
 sotuv_crm.patches.murojaat_takror_holat
+sotuv_crm.patches.ig_dm_rejim

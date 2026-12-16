@@ -27,6 +27,7 @@
   "meta_page_token",
   "sb_ig_ai",
   "ig_ai_rejim",
+  "ig_dm_rejim",
   "ig_ai_malumot",
   "ig_user_id",
   "ig_username",
@@ -177,9 +178,18 @@
   {
    "fieldname": "ig_ai_rejim",
    "fieldtype": "Select",
-   "label": "AI rejimi",
+   "label": "Izohlarga AI javobi",
    "options": "O'chiq\nSinov\nYoqilgan",
-   "default": "O'chiq"
+   "default": "O'chiq",
+   "description": "Post izohlariga (va «+» yozganlarga Direct orqali) AI javob beradi. Sinov — javob qoralama bo‘lib turadi."
+  },
+  {
+   "fieldname": "ig_dm_rejim",
+   "fieldtype": "Select",
+   "label": "Direct’ga AI javobi",
+   "options": "O'chiq\nSinov\nYoqilgan",
+   "default": "O'chiq",
+   "description": "Yoqilgan — Instagram Direct’ga yozgan har bir mijozga AI javob beradi (izoh qoldirmagan bo‘lsa ham). Sinov — javob qoralama bo‘lib turadi, operator yuboradi. Operator o‘zi yozsa, AI shu mijozga 24 soat jim turadi."
   },
   {
    "fieldname": "ig_ai_malumot",
@@ -239,7 +249,7 @@
  "grid_page_length": 50,
  "image_field": "logo",
  "links": [],
- "modified": "2026-11-20 01:00:00.000000",
+ "modified": "2026-12-16 14:07:32.694494",
  "modified_by": "Administrator",
  "module": "Sotuv",
  "name": "Shop",

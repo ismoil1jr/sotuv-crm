@@ -199,6 +199,15 @@ def poll() -> None:
 		frappe.cache.delete(lock)
 
 
+def _on(rejim):
+	return rejim in ("Sinov", "Yoqilgan")
+
+
+def _rejim(doc):
+	"""Direct xabar — Direct rejimi, izoh (va «+» izohiga Direct javobi) — izohlar rejimi."""
+	return _shop(doc.shop, "ig_dm_rejim" if doc.turi == "DM" else "ig_ai_rejim")
+
+
 def _skip_dm(name):
 	"""Ketma-ket xabarlarda faqat eng yangisiga javob beriladi; eskilari «Javobsiz» (sweep olmaydi)."""
 	frappe.db.set_value("Instagram Xabar", name,
@@ -207,10 +216,13 @@ def _skip_dm(name):
 
 def _poll():
 	t0 = time.time()
-	shops = frappe.get_all("Shop", filters={
-		"meta_page_id": ["is", "set"], "ig_user_id": ["is", "set"], "ig_ai_rejim": ["!=", "O'chiq"],
-	}, pluck="name")
-	for shop in shops:
+	# Izohlar va Direct alohida yoqiladi: qaysi biri yoqilgan bo'lsa, shuni o'qiymiz
+	rows = frappe.get_all("Shop", filters={"meta_page_id": ["is", "set"], "ig_user_id": ["is", "set"]},
+		or_filters={"ig_ai_rejim": ["!=", "O'chiq"], "ig_dm_rejim": ["!=", "O'chiq"]},
+		fields=["name", "ig_ai_rejim", "ig_dm_rejim"])
+	for row in rows:
+		shop = row.name
+		izoh_on, dm_on = _on(row.ig_ai_rejim), _on(row.ig_dm_rejim)
 		if time.time() - t0 > POLL_BUDGET:
 			break
 		if frappe.cache.get_value(f"mp_ig_pause:{shop}"):
@@ -221,13 +233,13 @@ def _poll():
 		# 2 daqiqa ustma-ust: Graph'da kechikib ko'ringan izoh ham tushadi (takrori tashqi_id bo'yicha saqlanmaydi)
 		since = max(old - SINCE_OVERLAP, start - LOOKBACK)
 		try:
-			for c in fetch_comments(shop, since):
+			for c in (fetch_comments(shop, since) if izoh_on else []):
 				name = store(shop, c)
 				if name:
 					_enqueue(name)
 			try:
 				newest = {}
-				for m in instagram_dm.fetch_messages(shop, since):
+				for m in (instagram_dm.fetch_messages(shop, since) if dm_on else []):
 					name = store(shop, m, turi="DM")
 					if not name:
 						continue
@@ -489,8 +501,8 @@ def process(name: str) -> str:
 	doc = frappe.get_doc("Instagram Xabar", name)
 	if doc.holat != "Yangi":
 		return doc.holat
-	rejim = _shop(doc.shop, "ig_ai_rejim")
-	if rejim not in ("Sinov", "Yoqilgan"):
+	rejim = _rejim(doc)
+	if not _on(rejim):
 		return doc.holat
 	# Qatorni qulflaymiz: ikkinchi worker kutadi va yangi holatni ko'radi
 	locked = frappe.db.get_value("Instagram Xabar", name, ["holat", "direct_id"], as_dict=True, for_update=True)

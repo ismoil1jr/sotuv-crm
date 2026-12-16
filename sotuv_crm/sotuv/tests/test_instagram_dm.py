@@ -9,6 +9,8 @@ from frappe.tests import UnitTestCase
 from sotuv_crm.sotuv import instagram, instagram_dm
 from sotuv_crm.sotuv.meta import MetaError
 
+DM_ROW = frappe._dict(name="Test Shop Dm", ig_ai_rejim="Yoqilgan", ig_dm_rejim="Yoqilgan")
+
 IG, CUST, SINCE = "ig1", "cust1", 1000
 
 
@@ -124,7 +126,7 @@ class TestInstagramDm(UnitTestCase):
 
 	def test_poll_includes_dms(self):
 		def get_all(doctype, **kw):
-			return [] if doctype == "Instagram Xabar" else ["Test Shop Dm"]
+			return [] if doctype == "Instagram Xabar" else [DM_ROW]
 
 		lock = frappe.cache.make_key("mp_ig_poll_lock")
 		keys = ["mp_ig_pause:Test Shop Dm", "mp_ig_since:Test Shop Dm", "mp_ig_ai_pause"]
@@ -144,7 +146,7 @@ class TestInstagramDm(UnitTestCase):
 
 	def test_poll_dm_error_does_not_block_comments(self):
 		def get_all(doctype, **kw):
-			return [] if doctype == "Instagram Xabar" else ["Test Shop Dm"]
+			return [] if doctype == "Instagram Xabar" else [DM_ROW]
 
 		lock = frappe.cache.make_key("mp_ig_poll_lock")
 		keys = ["mp_ig_pause:Test Shop Dm", "mp_ig_since:Test Shop Dm", "mp_ig_ai_pause"]
@@ -195,7 +197,7 @@ class TestInstagramDm(UnitTestCase):
 		msgs = [{"id": f"b{i}", "from_id": CUST, "timestamp": 2000 + i} for i in (1, 3, 2)]
 		msgs.append({"id": "o1", "from_id": "other", "timestamp": 2001})
 		sets = []
-		with patch.object(instagram.frappe, "get_all", side_effect=lambda d, **kw: [] if d == "Instagram Xabar" else ["Test Shop Dm"]), \
+		with patch.object(instagram.frappe, "get_all", side_effect=lambda d, **kw: [] if d == "Instagram Xabar" else [DM_ROW]), \
 			patch.object(instagram, "fetch_comments", return_value=[]), \
 			patch.object(instagram_dm, "fetch_messages", return_value=msgs), \
 			patch.object(instagram, "store", side_effect=lambda s, c, turi="Izoh": c["id"]), \
