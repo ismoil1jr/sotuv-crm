@@ -181,6 +181,33 @@ class TestTugatish(Base):
 		self.tick(21)
 		self.assertEqual(self.conn.hangups, 1)
 
+	def test_farewell_text_from_backend_is_not_cut(self):
+		# AIQ-2026-00196: tugatishdan keyin backend «Qayta qo‘ng‘iroq qilamiz…» matnini berdi, ovozi boshlanmasdan uzildi («Qay»)
+		self.ev("transport.answered", event_id="a1")
+		self.function_call("qongiroqni_tugatish", {"sabab": "x"})
+		self.ev("session.output_audio.delta", delta=audio(500), start_ms=5000, end_ms=5500)
+		self.tick(1.2)
+		self.ev("response.event", event_id="t1", delegation_id="del_2",
+		        event={"type": "response.output_text.done", "text": "Qayta qo‘ng‘iroq qilamiz. Xayr!"})
+		self.tick(1.6)
+		self.assertEqual(self.conn.hangups, 0)  # matn hali aytilmagan
+		self.tick(1.5)
+		self.assertEqual(self.conn.hangups, 1)
+
+	def test_end_is_published_once_for_browser(self):
+		# Brauzer sinovi mikrofonni yakuniy saqlashni (8–9 soniya) kutmay, go'shak qo'yilgan zahoti yopadi
+		self.ev("transport.answered", event_id="a1")
+		self.function_call("qongiroqni_tugatish", {"sabab": "x"})
+		self.tick(1.6)
+		self.ev("session.closed", event_id="c1", reason="close_requested", usage={"seconds": 5})
+		ends = [d for e, d in self.store.events if e == "ai_qongiroq_holat" and d.get("uzildi")]
+		self.assertEqual(len(ends), 1)
+
+	def test_remote_close_is_published_for_browser(self):
+		self.ev("transport.answered", event_id="a1")
+		self.ev("session.closed", event_id="c1", reason="remote_hangup", usage={"seconds": 5})
+		self.assertTrue(any(e == "ai_qongiroq_holat" and d.get("uzildi") for e, d in self.store.events))
+
 	def test_long_end_reason_fits_column(self):
 		self.function_call("qongiroqni_tugatish", {"sabab": "x" * 300})
 		self.ev("session.closed", event_id="c1", reason="close_requested", usage={"seconds": 5})
@@ -385,3 +412,75 @@ class TestJimPaket(Base):
 			self.tick(0.2)
 		self.assertEqual(self.conn.hangups, 1)  # 12 soniya kutilmaydi
 
+
+
+class TestJimlik(Base):
+	"""AIQ-2026-00195: mijoz tomondan ovoz kelmadi — qo‘ng‘iroq 4 daqiqa osilib turdi. Endi: «Allo» ×2, keyin xayrlashib uziladi."""
+
+	def ai(self, matn, at_ms, eid):
+		self.ev("session.output_transcript.delta", event_id=eid, delta=matn, start_ms=at_ms, end_ms=at_ms + 400)
+
+	def allos(self):
+		return [e for e in self.conn.sent if e["type"] == "session.instructions.append" and e["event_id"].startswith("allo_")]
+
+	def test_silence_after_ai_asks_if_customer_hears(self):
+		self.ev("transport.answered", event_id="a1")
+		self.ai("Ikki daqiqa gaplasha olamizmi?", 1000, "o1")
+		self.tick(8.5)
+		self.assertEqual(self.allos(), [])
+		self.tick(1)
+		[a] = self.allos()
+		self.assertIsNone(a["delegation_id"])
+		self.assertIn("eshityapsizmi", a["content"])
+
+	def test_two_prompts_then_goodbye_and_hangup(self):
+		self.ev("transport.answered", event_id="a1")
+		self.ai("Gaplasha olamizmi?", 1000, "o1")
+		self.tick(9.5)
+		self.ai("Allo, eshityapsizmi?", 11000, "o2")
+		self.tick(9.5)
+		self.assertEqual(len(self.allos()), 2)
+		self.ai("Allo?", 21000, "o3")
+		self.tick(9.5)
+		bye = [e for e in self.conn.sent if e.get("event_id") == "jim_xayr"]
+		self.assertEqual(len(bye), 1)
+		self.assertEqual(self.j.sabab, "Mijoz javob bermadi (jimlik)")
+		self.tick(13)
+		self.assertEqual(self.conn.hangups, 1)
+
+	def test_prompt_counted_from_nudge_when_model_stays_silent(self):
+		self.ev("transport.answered", event_id="a1")
+		self.ai("Gaplasha olamizmi?", 1000, "o1")
+		self.tick(9.5)
+		self.tick(9.5)  # model «Allo» demadi — baribir ikkinchi so'rov
+		self.assertEqual(len(self.allos()), 2)
+
+	def test_customer_reply_resets_counter(self):
+		self.ev("transport.answered", event_id="a1")
+		self.ai("Gaplasha olamizmi?", 1000, "o1")
+		self.tick(9.5)
+		self.ev("session.input_transcript.delta", event_id="m1", delta="Ha, eshitaman", start_ms=12000, end_ms=12500)
+		self.tick(0.5)
+		self.ai("Ajoyib!", 13000, "o2")
+		self.tick(9.5)
+		self.ai("Allo?", 23000, "o3")
+		self.tick(9.5)
+		self.assertEqual(len(self.allos()), 3)  # hisob qayta boshlandi — yana ikki marta so'raladi
+		self.assertFalse(any(e.get("event_id") == "jim_xayr" for e in self.conn.sent))
+
+	def test_not_before_answer_or_while_backend_busy(self):
+		self.tick(20)
+		self.assertEqual(self.allos(), [])
+		self.ev("transport.answered", event_id="a1")
+		self.ai("Narxini tekshiryapman", 1000, "o1")
+		self.ev("response.event", event_id="r1", delegation_id="del_1", event={"type": "response.created"})
+		self.tick(9.5)
+		self.assertEqual(self.allos(), [])
+
+	def test_customer_turn_is_left_to_reply_watchdog(self):
+		self.ev("transport.answered", event_id="a1")
+		self.ai("Gaplasha olamizmi?", 1000, "o1")
+		self.tick(1)
+		self.ev("session.input_transcript.delta", event_id="m1", delta="Ha", start_ms=3000, end_ms=3400)
+		self.tick(12)
+		self.assertEqual(self.allos(), [])

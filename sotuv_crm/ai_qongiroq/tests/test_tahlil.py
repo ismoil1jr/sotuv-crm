@@ -162,6 +162,49 @@ class TestMime(Base):
 		self.assertEqual(self.holat(name).tahlil_holat, "Tayyor")
 
 
+def _wav(seconds, sr=24000):
+	import io, math, wave
+	from array import array
+	buf = io.BytesIO()
+	with wave.open(buf, "wb") as w:
+		w.setnchannels(2)
+		w.setsampwidth(2)
+		w.setframerate(sr)
+		w.writeframes(array("h", [int(3000 * math.sin(i / 7)) for i in range(sr * seconds * 2)]).tobytes())
+	return buf.getvalue()
+
+
+class TestKattaYozuv(Base):
+	"""AIQ-2026-00195: 4 daqiqalik qo'ng'iroq yozuvi (22 MB WAV) «Fayl juda katta» bo'lib tahlil qilinmadi."""
+
+	def attach(self, content):
+		name = self.qongiroq(yozuv=False, tahlil_holat="Navbatda")
+		f = frappe.get_doc({"doctype": "File", "file_name": f"{name}.wav", "is_private": 1, "content": content,
+		                    "attached_to_doctype": DT, "attached_to_name": name, "attached_to_field": "yozuv"}).save(ignore_permissions=True)
+		frappe.db.set_value(DT, name, "yozuv", f.file_url)
+		return name
+
+	def test_large_wav_is_compressed_to_stereo_ogg(self):
+		wav = _wav(3)
+		name = self.attach(wav)
+		ok = ({"gaplar": [{"kim": "AI", "matn": "x"}], "xulosa": "y"}, "gemini-test")
+		with mock.patch.object(stt, "MAX_INLINE", len(wav) - 1), mock.patch.object(stt, "_ask", return_value=ok) as ask:
+			tahlil.tahlil_qil(name)
+		content, m = ask.call_args.args[:2]
+		self.assertEqual(m, "audio/ogg")
+		self.assertTrue(content.startswith(b"OggS"))
+		self.assertLess(len(content), len(wav) // 4)
+		self.assertEqual(self.holat(name).tahlil_holat, "Tayyor")
+
+	def test_compression_failure_still_reports_size(self):
+		name = self.attach(_wav(1))
+		with mock.patch.object(stt, "MAX_INLINE", 10), mock.patch.object(tahlil, "ixcham", return_value=None), \
+		     mock.patch.object(stt, "_ask") as ask:
+			tahlil.tahlil_qil(name)
+		ask.assert_not_called()
+		self.assertIn("juda katta", self.holat(name).tahlil_xato)
+
+
 class TestTahlil(Base):
 	def run_tahlil(self, name, response=None, **kw):
 		with mock.patch("sotuv_crm.telegram_bot.http.post", return_value=response or gemini_javob(JAVOB)) as post:

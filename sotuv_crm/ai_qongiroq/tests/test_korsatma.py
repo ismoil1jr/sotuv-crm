@@ -68,7 +68,7 @@ class TestPayload(unittest.TestCase):
 		item = self.payload()["session"]["input"][0]
 		self.assertEqual((item["type"], item["role"]), ("message", "developer"))
 		self.assertIn("Dilnoza", item["content"][0]["text"])
-		self.assertIn("virtual sotuv maslahatchisi", item["content"][0]["text"])
+		self.assertIn("sotuv bo‘limidan", item["content"][0]["text"])
 
 	def test_browser_transport_is_webrtc_offer(self):
 		p = korsatma.session_payload(CFG, CTX, None, sdp="v=0 offer")
@@ -127,19 +127,27 @@ class TestPersona(unittest.TestCase):
 	def test_salesperson_role_not_assistant(self):
 		greeting = korsatma.salom_matn(CTX)
 		self.assertNotIn("yordamchi", greeting.lower())
-		self.assertIn("virtual sotuv maslahatchisiman", greeting)
+		self.assertIn("sotuv bo‘limidan qo‘ng‘iroq qilyapman", greeting)
 		self.assertIn("ikki daqiqa", greeting)
 		for text in self.all_texts():
-			self.assertIn("sotuv maslahatchisi", text)
+			self.assertIn("sotuv menejeri", text)
+			self.assertNotIn("virtual sotuv", text.lower())  # o'zini «virtual» deb tanishtirmaydi
+		self.assertNotIn("virtual", greeting.lower())
 		for text in (korsatma.live_instructions(CTX), korsatma.gemini_instructions(CTX)):
 			self.assertIn("«yordamchi» yoki «assistant» dema", text)  # faqat taqiq sifatida
 			self.assertIn("«aka», «opa» dema", text)
 
 	def test_seller_name_used_when_set(self):
 		ctx = {**CTX, "sotuvchi_ismi": "Dilshod"}
-		self.assertIn("men Dilshod, do‘konning virtual sotuv maslahatchisiman", korsatma.salom_matn(ctx))
+		self.assertIn("Men Dilshod, «Pandoo» sotuv bo‘limidan qo‘ng‘iroq qilyapman", korsatma.salom_matn(ctx))
 		self.assertIn("Dilshod", korsatma.gemini_instructions(ctx))
-		self.assertNotIn("men Dilshod", korsatma.salom_matn(CTX))
+		self.assertNotIn("Men Dilshod", korsatma.salom_matn(CTX))
+
+	def test_never_claims_to_be_human(self):
+		# Uslub — menejerdek, lekin so'ralsa rostini aytadi: o'zini odam deb aldamaydi
+		for text in (korsatma.live_instructions(CTX), korsatma.gemini_instructions(CTX)):
+			self.assertIn("o‘zingni odam deb aytma", text)
+			self.assertIn("sun’iy intellekt", text)
 
 	def test_sales_method_and_no_repetition_rules(self):
 		for text in (korsatma.live_instructions(CTX), korsatma.gemini_instructions(CTX)):

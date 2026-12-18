@@ -13,6 +13,7 @@ suhbatda saqlangan toliq_manzil'dan farq qilsa — Murojaat izohiga ogohlantiris
 import json
 import os
 import re
+import subprocess
 
 import frappe
 from frappe import _
@@ -88,6 +89,17 @@ def _parse(data):
 	return {"gaplar": gaplar, "xulosa": xulosa, "manzil": " ".join(str(out.get("manzil") or "").split())[:500]}
 
 
+def ixcham(content):
+	"""Katta yozuv (uzun qo'ng'iroq, 24 kHz stereo WAV) -> stereo Opus/OGG: kanallar (AI / mijoz) saqlanadi,
+	hajm ~20 marta kichrayadi. ffmpeg yo'q yoki xato bo'lsa — None."""
+	try:
+		r = subprocess.run(["ffmpeg", "-v", "error", "-i", "pipe:0", "-ac", "2", "-c:a", "libopus", "-b:a", "32k",
+		                    "-f", "ogg", "pipe:1"], input=content, capture_output=True, timeout=180, check=True)
+	except (OSError, subprocess.SubprocessError):
+		return None
+	return r.stdout or None
+
+
 def mime(url):
 	"""Yozuv faylining haqiqiy turi (kengaytmasi bo'yicha): webm/ogg/mp4/wav. Noma'lum bo'lsa — wav (OpenAI yozuvi)."""
 	return MIMES.get(os.path.splitext(url or "")[1].lower(), "audio/wav")
@@ -160,12 +172,16 @@ def tahlil_qil(name, force=False):
 		return _xato(doc, stt.SttError(_("Yozuv fayli topilmadi")))
 	if isinstance(content, str):
 		content = content.encode()
+	turi = mime(doc.yozuv)
 	if len(content) > stt.MAX_INLINE:
-		return _xato(doc, stt.SttError(_("Fayl juda katta ({0} MB)").format(round(len(content) / 1048576, 1))))
+		kichik = ixcham(content)
+		if not kichik or len(kichik) > stt.MAX_INLINE:
+			return _xato(doc, stt.SttError(_("Fayl juda katta ({0} MB)").format(round(len(content) / 1048576, 1))))
+		content, turi = kichik, "audio/ogg"
 
 	hint = (doc.transkript or "—")[:HINT_MAX]
 	try:
-		result, model = stt._ask(content, mime(doc.yozuv), prompt=PROMPT.format(hint=hint), schema=SCHEMA, parse=_parse, key=key)
+		result, model = stt._ask(content, turi, prompt=PROMPT.format(hint=hint), schema=SCHEMA, parse=_parse, key=key)
 	except stt.SttError as e:
 		return _xato(doc, e)
 

@@ -214,7 +214,9 @@ class AIQongiroqAgent {
 		// Gemini sinovi boshqa joydan to'xtatildi («To'xtatish» boshqa oynada) — mikrofon va aloqa shu yerda yopiladi
 		if (d && d.tugadi && this.gemini && this.gemini.name === d.name) this.gemini.stop(null, null, true);
 		// OpenAI sinovi server tomonda tugadi (AI xayrlashdi, «To‘xtatish», vaqt) — mikrofon va aloqa shu yerda yopiladi
-		if (d && d.tugadi && this.browser && this.browser.name === d.name) this.cleanup_browser();
+		// «uzildi» — go'shak qo'yilgan zahoti (yozuv va narx saqlanishini 8–9 soniya kutmasdan, AIQ-2026-00196)
+		if (d && (d.tugadi || d.uzildi) && this.browser && this.browser.name === d.name) this.cleanup_browser();
+		if (d && d.uzildi) return; // yakuniy holat keyin «tugadi» bilan keladi
 		if (!this.is_cur(d)) return;
 		if (d.tugadi) {
 			if (this.listening) this.stop_listen();
