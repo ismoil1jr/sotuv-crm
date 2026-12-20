@@ -132,8 +132,13 @@ class TestMurojaatgaYoz(Base):
 		api.tasdiqlash(doc.name)
 		self.assertEqual(frappe.db.get_value("Murojaat", lead, "holat"), "Yangi")
 
+	def test_browser_test_result_goes_to_lead_but_simulation_does_not(self):
+		# 2026-12-20: brauzer sinovida «indinga qo'ng'iroq qiling» deyildi — Sotuv panelida «Keyinroq»da ko'rinmadi
+		self.assertTrue(ishchi.murojaatga_yozilsin(frappe._dict(brauzer=1, simulyatsiya=0)))
+		self.assertTrue(ishchi.murojaatga_yozilsin(frappe._dict(brauzer=0, simulyatsiya=0)))
+		self.assertFalse(ishchi.murojaatga_yozilsin(frappe._dict(brauzer=0, simulyatsiya=1)))
+
 	def test_browser_call_confirmed_by_manager_marks_lead(self):
-		# brauzer sinovi natijasi murojaatga o'zi yozilmaydi, menejer Sotuv panelidan tasdiqlasa — yoziladi
 		lead = self.lead()
 		doc = self.call(lead, brauzer=1)
 		api.tasdiqlash(doc.name)
@@ -413,6 +418,15 @@ class TestGemini(Base):
 			api.gemini_tugadi(name, sabab="AI tugatdi", yozuv=yozuv)
 			doc = frappe.get_doc(DT, name)
 			self.assertEqual((doc.holat, doc.tugash_sababi, doc.yozuv), ("Tugadi", "AI tugatdi", None))
+
+	def test_gemini_browser_result_goes_to_lead(self):
+		lead = self.lead()
+		name = self.connected(murojaat=lead)
+		api.gemini_asbob(name, "natijani_saqlash", {"natija": "Keyinroq", "keyingi_qongiroq": "2099-01-02",
+		                                            "xulosa": "Indinga qo'ng'iroq qilinadi"})
+		api.gemini_tugadi(name, sabab="AI tugatdi")
+		row = frappe.db.get_value("Murojaat", lead, ["holat", "keyingi_qongiroq"], as_dict=True)
+		self.assertEqual((row.holat, str(row.keyingi_qongiroq)), ("Keyinroq", "2099-01-02"))
 
 	def test_stop_button_closes_gemini_call_on_server(self):
 		# Sahifadagi «To'xtatish» (boshqa oynadan bo'lsa ham): server yakunlaydi, sinov brauzeri realtime'dan bilib uziladi

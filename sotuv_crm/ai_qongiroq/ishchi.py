@@ -360,7 +360,7 @@ def yakunla(name, j, c, session_id):
 		frappe.db.set_value(DT, name, fields, update_modified=False)
 		frappe.db.commit()
 		doc.reload()
-		if not (doc.simulyatsiya or doc.brauzer):
+		if murojaatga_yozilsin(doc):
 			murojaatga_yoz(doc)
 		if doc.yozuv and not doc.simulyatsiya:  # brauzer sinovi ham: tekshirish uchun foydali
 			tahlil.navbatga_qoy(name)
@@ -391,6 +391,12 @@ def narx(c, openai_soniya, suhbat_soniya, kirish_token, chiqish_token):
 		+ cint(chiqish_token) / 1e6 * flt(c.get("backend_chiqish_narx")),
 		4,
 	)
+
+
+def murojaatga_yozilsin(doc):
+	"""Natija murojaatga yoziladimi: haqiqiy qo'ng'iroq va brauzer sinovi — ha (admin haqiqiy murojaatni tanlab
+	gaplashadi, natija Sotuv panelida ko'rinsin — 2026-12-20), simulyatsiya (soxta suhbat) — yo'q."""
+	return not cint(doc.simulyatsiya)
 
 
 def murojaatga_yoz(doc):
