@@ -171,6 +171,43 @@ class TestPersona(unittest.TestCase):
 		# AIQ-2026-00198: salom 13 soniya davom etdi — telefonda 6–7 soniyadan oshmasin
 		ctx = {**CTX, "sotuvchi_ismi": "Madina", "mijoz_ismi": "Ismoil Erkinov", "tovar_nomi": "1000 so‘z"}
 		greeting = korsatma.salom_matn(ctx)
-		self.assertEqual(greeting, "Assalomu alaykum, Ismoil Erkinov! Men Madina, «Pandoo» sotuv bo‘limidan. "
+		self.assertEqual(greeting, "Assalomu alaykum, Ismoil! Men Madina, «Pandoo» sotuv bo‘limidan. "
 		                           "«1000 so‘z» bo‘yicha murojaat qoldirgan ekansiz — hozir gaplasha olamizmi?")
 		self.assertNotIn("qo‘ng‘iroq qilyapman", greeting)
+
+
+class TestTabiiy(unittest.TestCase):
+	"""AIQ-2026-00199: AI har gapda «ismoil» dedi (kichik harf bilan, to‘liq ism), salomda uzun tovar nomini o‘qidi,
+	«bugun soat 8 da» qayta qo‘ng‘iroqni saqlay olmadi."""
+
+	def test_greeting_uses_capitalised_first_name(self):
+		ctx = {**CTX, "mijoz_ismi": "ismoil erkinov", "tovar_nomi": None}
+		self.assertTrue(korsatma.salom_matn(ctx).startswith("Assalomu alaykum, Ismoil! "))
+
+	def test_apostrophe_name_is_capitalised(self):
+		ctx = {**CTX, "mijoz_ismi": "o‘tkir", "tovar_nomi": None}
+		self.assertTrue(korsatma.salom_matn(ctx).startswith("Assalomu alaykum, O‘tkir! "))
+
+	def test_greeting_drops_bracketed_part_of_product_name(self):
+		ctx = {**CTX, "mijoz_ismi": None, "tovar_nomi": "Bolalar uchun ingliz tili: 1000 so‘z (rasmli lug‘at)"}
+		greeting = korsatma.salom_matn(ctx)
+		self.assertIn("«Bolalar uchun ingliz tili: 1000 so‘z» bo‘yicha", greeting)
+		self.assertNotIn("rasmli", greeting)
+
+	def test_model_gets_first_name_and_name_limit(self):
+		ctx = {**CTX, "mijoz_ismi": "ismoil erkinov"}
+		for text in (korsatma.live_instructions(ctx), korsatma.gemini_instructions(ctx)):
+			self.assertIn("Mijozning ismi: Ismoil.", text)
+			self.assertIn("ismini butun suhbatda ko‘pi bilan 2 marta", text)
+
+	def test_short_turns_rule(self):
+		text = korsatma.live_instructions(CTX)
+		self.assertIn("Har javobing 1–2 qisqa gap", text)
+
+	def test_today_callback_and_time_allowed(self):
+		text = korsatma.backend_instructions(CTX)
+		self.assertIn("keyingi_qongiroq (YYYY-MM-DD, bugun yoki keyingi kun)", text)
+		self.assertIn("vaqt (HH:MM)", text)
+		self.assertNotIn("bugundan keyingi kun", text)
+		[tool] = [t for t in korsatma.TOOLS if t["name"] == "natijani_saqlash"]
+		self.assertIn("vaqt", tool["parameters"]["properties"])

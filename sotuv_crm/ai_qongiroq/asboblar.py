@@ -148,7 +148,8 @@ class Asboblar:
 
 	# ---------- natija ----------
 
-	def _natijani_saqlash(self, natija=None, tovar_kodi=None, soni=None, keyingi_qongiroq=None, izoh=None, xulosa=None, **_):
+	def _natijani_saqlash(self, natija=None, tovar_kodi=None, soni=None, keyingi_qongiroq=None, izoh=None, xulosa=None,
+	                      vaqt=None, **_):
 		if natija not in NATIJALAR:
 			return {"ok": False, "xato": "natija «Oladi», «Olmaydi» yoki «Keyinroq» bo‘lishi kerak"}
 		item = None
@@ -164,7 +165,7 @@ class Asboblar:
 			# soni — Int ustun (NOT NULL): olmasa 0, None yozilsa IntegrityError 1048 va natija saqlanmay qoladi (2026-12-15)
 			"soni": min(max(int(soni or 1), 1), 99) if natija == "Oladi" else 0,
 			"keyingi_qongiroq": self._sana(keyingi_qongiroq) if natija == "Keyinroq" else None,
-			"izoh": (izoh or "").strip()[:500] or None,
+			"izoh": self._izoh(izoh, vaqt if natija == "Keyinroq" else None),
 			"xulosa": (xulosa or "").strip()[:1000] or None,
 		}
 		self._set(**fields)
@@ -173,13 +174,22 @@ class Asboblar:
 			out["eslatma"] = "Yetkazish manzili hali tasdiqlanmagan — mijozga to‘liq manzilni o‘qib berib, tasdiqlating."
 		return out
 
+	@staticmethod
+	def _izoh(izoh, vaqt):
+		"""Qayta qo'ng'iroq soati (sana ustuni — Date) izoh boshiga yoziladi: «Qayta qo‘ng‘iroq: 20:00. …»."""
+		izoh = (izoh or "").strip()
+		m = re.fullmatch(r"([01]?\d|2[0-3])[:.]([0-5]\d)", str(vaqt or "").strip())
+		if m:
+			izoh = f"Qayta qo‘ng‘iroq: {int(m.group(1)):02d}:{m.group(2)}." + (f" {izoh}" if izoh else "")
+		return izoh[:500] or None
+
 	def _sana(self, value):
-		"""Qayta qo'ng'iroq sanasi: YYYY-MM-DD va bugundan keyin; bo'lmasa — ertaga."""
+		"""Qayta qo'ng'iroq sanasi: YYYY-MM-DD, bugun yoki keyin (AIQ-2026-00199: «bugun soat 8 da»); bo'lmasa — ertaga."""
 		try:
 			date = datetime.date.fromisoformat(str(value or "")[:10])
 		except ValueError:
 			date = None
-		if not date or date <= self.bugun:
+		if not date or date < self.bugun:
 			date = self.bugun + datetime.timedelta(days=1)
 		return date.isoformat()
 

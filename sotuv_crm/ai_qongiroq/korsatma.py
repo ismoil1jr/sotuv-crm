@@ -69,7 +69,12 @@ def toza_ism(ism):
 
 
 def _ism(ctx):
-	return toza_ism(ctx.get("mijoz_ismi"))
+	"""Murojaat uchun faqat ism, bosh harf bilan: «ismoil erkinov» -> «Ismoil» (AIQ-2026-00199: to'liq ism robotdek)."""
+	ism = toza_ism(ctx.get("mijoz_ismi"))
+	if not ism:
+		return None
+	w = ism.split(" ")[0]
+	return w[:1].upper() + w[1:].lower()
 
 
 def _som(narx):
@@ -129,7 +134,7 @@ def _murojaat(ctx):
 
 def _ism_qatori(ism):
 	if ism:
-		return f"Mijozning ismi: {ism}."
+		return f"Mijozning ismi: {ism}. Mijoz ismini butun suhbatda ko‘pi bilan 2 marta ayt (salomda va xayrlashuvda) — har gapda takrorlama."
 	return ("Mijozning ismi noma’lum: unga «hurmatli mijoz» deb murojaat qil. Ism o‘ylab topma va murojaat shaklidagi "
 	        "ism maydonini hech qachon ovoz chiqarib o‘qima.")
 
@@ -150,7 +155,7 @@ Eshitish: telefon liniyasi tufayli mijoz gapini to‘liq va aniq eshitmasliging 
 Bu TELEFON qo‘ng‘irog‘i: sen ovoz bilan gaplashasan. Hech qachon «matnli xabar orqali muloqot qilaman» dema. Mijoz rasmini ko‘rmoqchi bo‘lsa: «Rasmlarini Telegram yoki Instagram orqali yuboramiz» de va natijani saqlashda izohga «rasm yuborish kerak» deb yoz.
 Faqat mijozga aytiladigan gapni ayt. Sahna yoki texnik matnni hech qachon aytma va yozma: «This call has been completed.», «The call has been terminated.», «This call has been ended.», «<no speech>», «{{pause}}» va shunga o‘xshashlar.
 Gapni bo‘lish: gapingni doim oxirigacha ayt — mijoz gapirib qolsa ham to‘xtama. Gapingni tugatgach, agar mijoz sen gapirayotganingda gapirgan bo‘lsa, faqat shuni ayt: «Hurmatli mijoz, ovozingizni eshitmay qoldim, qayta gapira olasizmi?» (suhbat ruscha bo‘lsa — «Уважаемый клиент, я не расслышал вас, можете повторить?», inglizcha bo‘lsa — «Dear customer, I couldn't hear you, could you please repeat?»).
-Uslub: telefon — qisqa gaplar, bir vaqtda faqat bitta savol. Xushmuomala, ishonchli va xotirjam bo‘l, ortiqcha so‘z qo‘shma.
+Uslub: tirik odamdek, oddiy telefon suhbatidagidek gapir. Har javobing 1–2 qisqa gap (5–6 soniya) va ko‘pi bilan bitta savol bilan tugasin. Tavsif yoki ro‘yxat o‘qima: eng muhim 1–2 afzallikni ayt, qolganini mijoz so‘rasa ayt. Gapni «xo‘p», «tushunarli», «albatta» kabi tabiiy so‘z bilan boshlashing mumkin, lekin bir xil so‘zni ketma-ket takrorlama. Mijoz «kimsiz?» desa — bitta qisqa gap bilan qayta tanishtir, salomni to‘liq takrorlama. Xushmuomala, ishonchli va xotirjam bo‘l.
 Takrorlama: bir savolni ikki martadan ortiq so‘rama. Javob ikki marta tushunarsiz bo‘lsa, keyingisiga o‘t — aniq variant taklif qil yoki menejer qo‘ng‘iroq qilishini ayt."""
 
 
@@ -185,7 +190,7 @@ ASBOB_QOIDALARI = """- Suhbat ruscha yoki inglizcha bo‘lsa ham, CRM’ga yozil
 - Manzil qismi menejerga qoldirilsa (mijoz 2 marta tuzatgandan keyin ham aniq bo‘lmasa): manzilni_tasdiqlash chaqirma, natijani_saqlash izohiga «manzil aniqlashtirilsin: …» deb yoz.
 - manzilni_saqlash natijasida «savollar» bo‘lsa, birinchisini mijozga so‘ra. «ok» bo‘lsa, «toliq» manzilni mijozga o‘qib berib, to‘g‘riligini so‘ra.
 - Mijoz o‘qilgan manzilni tasdiqlasa — manzilni_tasdiqlash.
-- Natija aniq bo‘lsa — natijani_saqlash: natija «Oladi», «Olmaydi» yoki «Keyinroq». Oladi bo‘lsa tovar_kodi (katalogdagi kod) va soni; Keyinroq bo‘lsa keyingi_qongiroq (YYYY-MM-DD, bugundan keyingi kun); izoh — sabab yoki muhim gap; xulosa — 1–2 gap.
+- Natija aniq bo‘lsa — natijani_saqlash: natija «Oladi», «Olmaydi» yoki «Keyinroq». Oladi bo‘lsa tovar_kodi (katalogdagi kod) va soni; Keyinroq bo‘lsa keyingi_qongiroq (YYYY-MM-DD, bugun yoki keyingi kun) va mijoz soat aytgan bo‘lsa vaqt (HH:MM) — mijoz kun va soatni aytgan bo‘lsa, qayta so‘rab tasdiqlatma, darhol saqla; izoh — sabab yoki muhim gap; xulosa — 1–2 gap.
 - Natijani HAR DOIM xayrlashishdan OLDIN saqla: mijoz «Yo‘q» desa ham — natijani_saqlash (Olmaydi), keyin xayrlash, keyin qongiroqni_tugatish. Natija saqlanmagan bo‘lsa, xayrlashma.
 - Xayrlashuv aytilgandan keyin — qongiroqni_tugatish.
 - Mijoz so‘ragan aniq tovar katalogda bo‘lmasa (katalogdan_qidirish natijasida «aniq»: false yoki «izoh»), buni bitta gapda ochiq ayt, keyin eng yaqin tovarni katalogdagi aniq nomi va narxi bilan taklif qil: «So‘ragan modelingiz (nashringiz) hozircha yo‘q, lekin katalogimizda eng yaqini bor — [katalogdagi nomi], [narxi]. Ko‘rib chiqasizmi?» (qavs ichidagilar o‘rniga katalogdagi haqiqiy nom va narxni ayt). Katalogda BOR tovarni hech qachon «yo‘q» dema; katalogdagi tovar nomini mijoz aytgan nomga o‘zgartirma va ikki tovarni aralashtirma. «Oladi» deb saqlaganda tovar_kodi — mijoz rozi bo‘lgan katalogdagi tovarniki.
@@ -268,7 +273,8 @@ def salom_matn(ctx):
 	"""Birinchi gap (mijozga aytiladigan matn) — OpenAI, Gemini va simulyatsiya uchun bir xil."""
 	shop = ctx.get("shop_name") or "do‘kon"
 	ism = f", {_ism(ctx) or 'hurmatli mijoz'}"
-	tovar = ctx.get("tovar_nomi")
+	# Salomda tovar nomining qavsdagi qismi o'qilmaydi: «… 1000 so‘z (rasmli lug‘at)» -> «… 1000 so‘z» (AIQ-2026-00199)
+	tovar = re.sub(r"\s*\([^)]*\)", "", ctx.get("tovar_nomi") or "").strip()
 	nom = (ctx.get("sotuvchi_ismi") or "").strip()
 	# AIQ-2026-00198: eski salom 13 soniya edi — telefonda qisqa bo'lsin (~6 soniya)
 	sabab = f"«{tovar}» bo‘yicha murojaat qoldirgan ekansiz" if tovar else "Do‘konimizga murojaat qoldirgan ekansiz"
@@ -314,7 +320,8 @@ TOOLS = [
 		"natija": {"type": "string", "enum": ["Oladi", "Olmaydi", "Keyinroq"]},
 		"tovar_kodi": {**NULLABLE, "description": "Katalogdagi tovar kodi (Oladi bo‘lsa)"},
 		"soni": {"type": ["integer", "null"], "description": "Nechta (Oladi bo‘lsa)"},
-		"keyingi_qongiroq": {**NULLABLE, "description": "Qayta qo‘ng‘iroq sanasi YYYY-MM-DD (Keyinroq bo‘lsa)"},
+		"keyingi_qongiroq": {**NULLABLE, "description": "Qayta qo‘ng‘iroq sanasi YYYY-MM-DD (Keyinroq bo‘lsa; bugun ham bo‘ladi)"},
+		"vaqt": {**NULLABLE, "description": "Qayta qo‘ng‘iroq soati HH:MM, masalan 20:00 (mijoz aytgan bo‘lsa)"},
 		"izoh": {**NULLABLE, "description": "Sabab yoki muhim gap"},
 		"xulosa": {"type": "string", "description": "Suhbat xulosasi, 1–2 gap"},
 	}),

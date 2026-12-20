@@ -230,15 +230,15 @@ class TestTugatish(Base):
 		self.ev("session.input_transcript.delta", event_id="t2", delta="Bo'pti, xop", start_ms=3000, end_ms=3600)
 		self.ai("Xayr!", 4000, "t3")
 		self.ev("session.output_audio.delta", delta=audio(400), start_ms=4000, end_ms=4400)
-		self.tick(3)
-		self.assertEqual(self.conn.hangups, 0)  # mijoz yana gapirishi mumkin — biroz kutiladi
 		self.tick(1.5)
+		self.assertEqual(self.conn.hangups, 0)  # mijoz yana gapirishi mumkin — biroz kutiladi
+		self.tick(0.7)  # AIQ-2026-00199: 4 soniya kutish «go‘shak qo‘yilmayapti» deb sezildi — 2 soniya yetadi
 		self.assertEqual(self.conn.hangups, 1)
 		self.assertEqual(self.j.sabab, "AI xayrlashdi (avto)")
 
 	def test_customer_speaking_after_goodbye_postpones_hangup(self):
 		self.ai("Salomat bo‘ling!", 1000, "t1")
-		self.tick(3)
+		self.tick(1.5)
 		self.ev("session.input_transcript.delta", event_id="t2", delta="Kechirasiz, yana bitta savol", start_ms=4000, end_ms=5000)
 		self.tick(3)
 		self.assertEqual(self.conn.hangups, 0)
@@ -257,6 +257,38 @@ class TestTugatish(Base):
 		self.ai("Спасибо за заказ, до свидания!", 1000, "t1")
 		self.tick(4.5)
 		self.assertEqual(self.conn.hangups, 1)
+
+	def test_customer_goodbye_reply_does_not_restart_wait(self):
+		# AIQ-2026-00199: AI «hozircha xayr!» dedi, mijoz «Xayır» (turkcha ı) dedi — kutish qaytadan boshlanmasin
+		self.ev("transport.answered", event_id="a1")
+		self.ai("Unda kelishdik. Yaxshi, hozircha xayr!", 1000, "t1")
+		self.tick(1.5)
+		self.ev("session.input_transcript.delta", event_id="t2", delta="Xayır", start_ms=3000, end_ms=3400)
+		self.tick(0.6)
+		self.assertEqual(self.conn.hangups, 1)
+
+	def test_customer_thanks_after_goodbye_hangs_up_quickly(self):
+		self.ev("transport.answered", event_id="a1")
+		self.ai("Xayr!", 1000, "t1")
+		self.tick(1.0)
+		self.ev("session.input_transcript.delta", event_id="t2", delta="Rahmat, xo‘p", start_ms=2000, end_ms=2400)
+		self.tick(1.1)
+		self.assertEqual(self.conn.hangups, 1)
+
+	def test_customer_question_after_goodbye_gives_ai_time(self):
+		self.ev("transport.answered", event_id="a1")
+		self.ai("Xayr!", 1000, "t1")
+		self.tick(1.0)
+		self.ev("session.input_transcript.delta", event_id="t2", delta="Kechirasiz, yetkazish qachon?", start_ms=2000, end_ms=3000)
+		self.tick(4.0)
+		self.assertEqual(self.conn.hangups, 0)  # AI javob berishga ulgursin
+		self.tick(1.5)
+		self.assertEqual(self.conn.hangups, 1)  # AI javob bermasa ham osilib qolmaydi
+
+	def test_turkish_letter_goodbye_from_customer_counts(self):
+		self.ev("transport.answered", event_id="a1")
+		self.ev("session.input_transcript.delta", event_id="m1", delta="Bo‘pti, xayır", start_ms=20000, end_ms=20400)
+		self.assertEqual(len([e for e in self.conn.sent if e.get("event_id") == "mijoz_xayr"]), 1)
 
 
 class TestOvoz(Base):
@@ -485,3 +517,16 @@ class TestJimlik(Base):
 		self.ev("session.input_transcript.delta", event_id="m1", delta="Ha", start_ms=3000, end_ms=3400)
 		self.tick(12)
 		self.assertEqual(self.allos(), [])
+
+
+class TestLotin(Base):
+	"""AIQ-2026-00199: OpenAI mijozning o‘zbekcha gapini turk/ozarbayjon harflari bilan yozdi («hazır», «işlədim»)."""
+
+	def test_customer_line_uses_uzbek_latin_letters(self):
+		self.ev("session.input_transcript.delta", event_id="m1", delta="Yox, hazır vaxtım yox, işlədim, çox sağ olun",
+		        start_ms=1000, end_ms=2000)
+		self.assertEqual(self.j.transkript.lines[0]["matn"], "Yox, hazir vaxtim yox, ishladim, chox sag‘ olun")
+
+	def test_ai_line_is_untouched(self):
+		self.ev("session.output_transcript.delta", event_id="o1", delta="Rahmat, ko‘rishguncha", start_ms=1000, end_ms=2000)
+		self.assertEqual(self.j.transkript.lines[0]["matn"], "Rahmat, ko‘rishguncha")

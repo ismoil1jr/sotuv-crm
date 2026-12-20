@@ -15,7 +15,7 @@ import time
 from array import array
 
 from sotuv_crm.ai_qongiroq.asboblar import QISMLAR
-from sotuv_crm.ai_qongiroq.transkript import Transkript
+from sotuv_crm.ai_qongiroq.transkript import Transkript, lotin
 from sotuv_crm.ai_qongiroq.yozuv import jonli
 
 FLUSH_S = 1.5  # transkript/hisoblagichlar hujjatga shuncha soniyada bir yoziladi
@@ -28,10 +28,14 @@ END_MAX_S = 12.0
 LIMIT_GRACE_S = 20.0  # vaqt tugadi -> xayrlashishga shuncha vaqt
 CLOSE_WAIT_S = 15.0  # go'shak qo'yilgach / xatodan keyin session.closed kutiladi
 LIVE_RATE = 8000
-XAYR_KUT_S = 4.0  # AI xayrlashib (asbobsiz) jim tursa va mijoz gapirmasa — shuncha soniyadan keyin uziladi
+XAYR_KUT_S = 2.0  # AI xayrlashib (asbobsiz) jim tursa va mijoz gapirmasa — shuncha soniyadan keyin uziladi (AIQ-2026-00199: 4 s uzoq edi)
+XAYR_SAVOL_KUT_S = 5.0  # AI xayrlashgach mijoz boshqa gap (savol) aytsa — AI javob berishga ulgursin
+# AI xayrlashgach mijozning qisqa javobi («Rahmat», «Xo‘p», «Mayli») ham xayrlashuv — kutish uzaytirilmaydi
+XOP = re.compile(r"^\W*(?:(?:ha|xo['‘’`ʻʼ]?p|mayli|bo['‘’`ʻʼ]?pti|ra[hx]mat|ok(?:ey)?|yaxshi|kelishdik|"
+                 r"спасибо|хорошо|ладно|пока|да)\b\W*){1,4}$", re.IGNORECASE)
 # Faqat aniq xayrlashuv: «rahmat»/«спасибо» suhbat o'rtasida ham ko'p aytiladi, savol bilan tugagan gap — xayr emas
 XAYR = re.compile(
-	r"(\bxayr(li\s+kun)?\b|\b(salomat|sog['‘’`ʻʼ]?)\s?bo['‘’`ʻʼ]?ling\b|\byaxshi\s+(qoling|kun|dam\s+oling)\b|"
+	r"(\bxayi?r(li\s+kun)?\b|\b(salomat|sog['‘’`ʻʼ]?)\s?bo['‘’`ʻʼ]?ling\b|\byaxshi\s+(qoling|kun|dam\s+oling)\b|"
 	r"ko['‘’`ʻʼ]?rishguncha|до свидания|всего (доброго|хорошего)|хорошего дня|\bgood\s?bye\b|\bbye\b)",
 	re.IGNORECASE,
 )
@@ -117,6 +121,7 @@ class Jarayon:
 		self.uzildi = False  # brauzerga «go'shak qo'yildi» xabari yuborildi
 		self.mijoz_dum = ""  # mijozning oxirgi so'zlari (AI bir vaqtda gapirsa gap qatorlarga bo'linib ketadi)
 		self.xayr_at = None  # AI xayrlashgan (asbobsiz) payt — mijoz/AI gapi kelsa qayta hisoblanadi
+		self.xayr_kut = XAYR_KUT_S
 		self.listen = False
 		self.buf = {"mijoz": [], "ai": []}
 		self.tokens = [0, 0]
@@ -170,6 +175,8 @@ class Jarayon:
 		self._gap("ai", ev)
 
 	def _gap(self, kim, ev):
+		if kim == "mijoz" and ev.get("delta"):
+			ev = {**ev, "delta": lotin(ev["delta"])}
 		res = self.transkript.add(kim, ev.get("delta"), ev.get("start_ms"), ev.get("end_ms"))
 		if res:
 			i, yangi = res
@@ -192,9 +199,13 @@ class Jarayon:
 	def _xayr(self, kim, matn):
 		"""Zaxira (AIQ-2026-00177): model «Xayr!» deb qongiroqni_tugatish'ni chaqirmasa ham qo'ng'iroq osilib qolmasin."""
 		if kim == "mijoz":
-			if self.xayr_at is not None:
-				self.xayr_at = self.clock()  # mijoz gapiryapti — u tugaguncha kutiladi
 			t = self.mijoz_dum or matn or ""
+			if self.xayr_at is not None:
+				cur = (matn or "").strip()
+				if XAYR.search(cur[-40:]) or XOP.match(cur):
+					self.xayr_kut = XAYR_KUT_S  # mijoz ham xayrlashdi — kutish qaytadan boshlanmaydi
+				else:
+					self.xayr_at, self.xayr_kut = self.clock(), XAYR_SAVOL_KUT_S  # mijoz gapiryapti — AI javobi kutiladi
 			if not self.mijoz_xayr and self.end_at is None and not self.ending and (XAYR.search(t) or KETDI.search(t)):
 				self.mijoz_xayr = True
 				self.conn.send({"type": "session.instructions.append", "event_id": "mijoz_xayr", "delegation_id": None,
@@ -202,6 +213,7 @@ class Jarayon:
 			return
 		t = (matn or "").strip()
 		self.xayr_at = self.clock() if t and not t.rstrip("»”\"' ").endswith("?") and XAYR.search(t[-70:]) else None
+		self.xayr_kut = XAYR_KUT_S
 
 	def _on_session_input_audio_append(self, ev):
 		data = base64.b64decode(ev.get("audio") or "")
@@ -314,7 +326,7 @@ class Jarayon:
 				self._hangup()
 		if self.xayr_at is not None and self.end_at is None and not self.hung:
 			quiet_from = max(self.xayr_at, self.last_out or self.xayr_at)
-			if now - quiet_from >= XAYR_KUT_S:
+			if now - quiet_from >= self.xayr_kut:
 				self.sabab = self.sabab or "AI xayrlashdi (avto)"
 				self._hangup()
 		self._jimlik(now)

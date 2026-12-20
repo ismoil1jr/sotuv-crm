@@ -147,3 +147,27 @@ class TestTugatish(unittest.TestCase):
 
 if __name__ == "__main__":
 	unittest.main()
+
+
+class TestBugunQaytaQongiroq(unittest.TestCase):
+	"""AIQ-2026-00199: mijoz «bugun soat 8 da qo‘ng‘iroq qiling» dedi — «faqat ertadan» qoidasi tufayli natija saqlanmadi."""
+
+	def args(self, **kw):
+		return {"natija": "Keyinroq", "tovar_kodi": None, "soni": None, "keyingi_qongiroq": None, "izoh": None,
+		        "xulosa": "Kechqurun qo‘ng‘iroq qilinadi", **kw}
+
+	def test_today_is_allowed(self):
+		a, store = make()
+		a.run("natijani_saqlash", self.args(keyingi_qongiroq="2026-11-20"))
+		self.assertEqual(store.fields["keyingi_qongiroq"], "2026-11-20")
+
+	def test_time_goes_into_note(self):
+		a, store = make()
+		out = a.run("natijani_saqlash", self.args(keyingi_qongiroq="2026-11-20", vaqt="20:00", izoh="Hozir band"))
+		self.assertTrue(out["ok"])
+		self.assertEqual(store.fields["izoh"], "Qayta qo‘ng‘iroq: 20:00. Hozir band")
+
+	def test_bad_time_is_ignored(self):
+		a, store = make()
+		a.run("natijani_saqlash", self.args(keyingi_qongiroq="2026-11-20", vaqt="kechqurun"))
+		self.assertIsNone(store.fields["izoh"])

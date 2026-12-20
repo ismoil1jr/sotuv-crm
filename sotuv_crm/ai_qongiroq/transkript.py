@@ -17,6 +17,16 @@ SAHNA = re.compile(
 )
 
 
+# AIQ-2026-00199: OpenAI mijozning o'zbekcha gapini ko'pincha turk/ozarbayjon harflari bilan yozadi («hazır», «işlədim»)
+_LOTIN = str.maketrans({"ı": "i", "İ": "I", "ş": "sh", "Ş": "Sh", "ç": "ch", "Ç": "Ch", "ğ": "g‘", "Ğ": "G‘",
+                        "ö": "o‘", "Ö": "O‘", "ü": "u", "Ü": "U", "ə": "a", "Ə": "A"})
+
+
+def lotin(text):
+	"""Turk/ozarbayjon harflarini o'zbek lotin harflariga almashtiradi (bo'laklarda ham ishlaydi: har harf alohida)."""
+	return str(text or "").translate(_LOTIN)
+
+
 def toza(text):
 	"""Sahna matnlarini olib tashlaydi; ortiqcha bo'shliqlar bittaga tushadi. Oxirgi bo'shliq qoladi (keyingi bo'lak
 	so'z bilan qo'shilmasin), matn faqat sahna matnidan iborat bo'lsa — bo'sh."""
