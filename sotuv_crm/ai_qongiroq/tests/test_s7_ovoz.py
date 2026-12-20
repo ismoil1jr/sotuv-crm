@@ -126,7 +126,7 @@ class TestSuhbatQoidalari(unittest.TestCase):
 		          "«Boshqa tovarga qiziqasizmi?»")
 
 	def test_understandable_text_is_acted_on(self):
-		self.each("kontekstda tushunarli bo‘lsa")
+		self.each("kontekstidagi eng ehtimolli ma’nosini tanla", "qaytarishni so‘rama")
 
 
 class TestEshitishKorsatma(unittest.TestCase):

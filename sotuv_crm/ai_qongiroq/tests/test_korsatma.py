@@ -127,8 +127,8 @@ class TestPersona(unittest.TestCase):
 	def test_salesperson_role_not_assistant(self):
 		greeting = korsatma.salom_matn(CTX)
 		self.assertNotIn("yordamchi", greeting.lower())
-		self.assertIn("sotuv bo‘limidan qo‘ng‘iroq qilyapman", greeting)
-		self.assertIn("ikki daqiqa", greeting)
+		self.assertIn("sotuv bo‘limidan", greeting)
+		self.assertIn("hozir gaplasha olamizmi?", greeting)
 		for text in self.all_texts():
 			self.assertIn("sotuv menejeri", text)
 			self.assertNotIn("virtual sotuv", text.lower())  # o'zini «virtual» deb tanishtirmaydi
@@ -139,7 +139,7 @@ class TestPersona(unittest.TestCase):
 
 	def test_seller_name_used_when_set(self):
 		ctx = {**CTX, "sotuvchi_ismi": "Dilshod"}
-		self.assertIn("Men Dilshod, «Pandoo» sotuv bo‘limidan qo‘ng‘iroq qilyapman", korsatma.salom_matn(ctx))
+		self.assertIn("Men Dilshod, «Pandoo» sotuv bo‘limidan.", korsatma.salom_matn(ctx))
 		self.assertIn("Dilshod", korsatma.gemini_instructions(ctx))
 		self.assertNotIn("Men Dilshod", korsatma.salom_matn(CTX))
 
@@ -162,5 +162,15 @@ class TestPersona(unittest.TestCase):
 			self.assertIn("rus yoki ingliz", text)
 			self.assertIn("Ispan, italyan, portugal", text)
 			self.assertIn("«Hola», «tutti», «¿Cómo?»", text)
-			self.assertIn("Kechirasiz, yaxshi eshitilmadi, qaytarib aytolasizmi?", text)
-			self.assertIn("ikki marta", text)
+			# AIQ-2026-00198: o'zbekcha javobga ikki marta «yaxshi eshitilmadi» dedi — endi kontekstdan taxmin qilib davom etadi
+			self.assertIn("eng ehtimolli ma’nosi", text)
+			self.assertIn("butun suhbatda ko‘pi bilan bir marta", text)
+			self.assertNotIn("Gap noaniq bo‘lsa ham jim turma: «Kechirasiz", text)
+
+	def test_greeting_is_short(self):
+		# AIQ-2026-00198: salom 13 soniya davom etdi — telefonda 6–7 soniyadan oshmasin
+		ctx = {**CTX, "sotuvchi_ismi": "Madina", "mijoz_ismi": "Ismoil Erkinov", "tovar_nomi": "1000 so‘z"}
+		greeting = korsatma.salom_matn(ctx)
+		self.assertEqual(greeting, "Assalomu alaykum, Ismoil Erkinov! Men Madina, «Pandoo» sotuv bo‘limidan. "
+		                           "«1000 so‘z» bo‘yicha murojaat qoldirgan ekansiz — hozir gaplasha olamizmi?")
+		self.assertNotIn("qo‘ng‘iroq qilyapman", greeting)

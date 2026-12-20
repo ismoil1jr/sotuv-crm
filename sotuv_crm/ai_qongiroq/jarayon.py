@@ -44,7 +44,7 @@ MIJOZ_XAYR = ("Mijoz suhbatni tugatmoqchi ko‘rinadi. Agar shunday bo‘lsa —
 JAVOB_KUT_S = 5.0  # mijoz gapirib bo'ldi, AI shuncha jim tursa — javob berish so'raladi (AIQ-2026-00184/186/187)
 BACKEND_KUT_S = 10.0  # backend (asbob) ishlayotgan bo'lsa — so'ralmaydi
 JAVOB_SO_RA = ("Mijoz gapirdi, lekin sen javob bermading. Hozir suhbat tilida mijozning oxirgi gapiga qisqa javob ber. "
-               "Gap tushunarsiz bo‘lsa — «Kechirasiz, yaxshi eshitilmadi, qaytarib ayta olasizmi?» de. Mijoz xayrlashgan yoki "
+               "Gap to‘liq eshitilmagan bo‘lsa ham qaytarishni so‘rama — eng ehtimolli ma’nosiga javob berib, suhbatni davom ettir. Mijoz xayrlashgan yoki "
                "«telefonni qo‘y», «bo‘ldi» degan bo‘lsa — natijani saqlat, muloyim xayrlash va qo‘ng‘iroqni tugat.")
 MATN_KUT_S = 3.0  # backend aytiladigan matn bergach (xayrlashuv) — ovozi boshlanishi uchun kamida shuncha kutiladi (AIQ-2026-00196)
 JIM_S = 9.0  # AI gapirib bo'lgach mijozdan shuncha soniya hech narsa kelmasa — «Allo, eshityapsizmi?» (AIQ-2026-00195)

@@ -315,7 +315,8 @@ class TestJimQolish(Base):
 		self.tick(1)
 		[n] = self.nudges()
 		self.assertIsNone(n["delegation_id"])
-		self.assertIn("eshitilmadi", n["content"])
+		self.assertNotIn("eshitilmadi", n["content"])  # AIQ-2026-00198: qaytarishni so'ramaydi, taxmin qilib davom etadi
+		self.assertIn("eng ehtimolli ma’nosi", n["content"])
 
 	def test_no_nudge_when_ai_answers(self):
 		self.ev("transport.answered", event_id="a1")
